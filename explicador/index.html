@@ -1,0 +1,979 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Regularización en MaxEnt</title>
+<style>
+:root {
+  color-scheme: light;
+  --surface-0: #f4f3f0; --surface-1: #fcfcfb; --border: #dedcd6; --grid: #e9e7e2;
+  --text-primary: #0b0b0b; --text-secondary: #52514e; --text-muted: #7a7973;
+  --s1: #2a78d6; --s2: #eb6834; --s3: #1baf7a; --neutral: #b9b7b0; --hl: #0b0b0b;
+}
+@media (prefers-color-scheme: dark) {
+  :root:where(:not([data-theme="light"])) {
+    color-scheme: dark;
+    --surface-0: #121211; --surface-1: #1a1a19; --border: #33322f; --grid: #2a2a28;
+    --text-primary: #f0efec; --text-secondary: #c3c2b7; --text-muted: #8e8d86;
+    --s1: #3987e5; --s2: #d95926; --s3: #199e70; --neutral: #55544f; --hl: #ffffff;
+  }
+}
+:root[data-theme="dark"] {
+  color-scheme: dark;
+  --surface-0: #121211; --surface-1: #1a1a19; --border: #33322f; --grid: #2a2a28;
+  --text-primary: #f0efec; --text-secondary: #c3c2b7; --text-muted: #8e8d86;
+  --s1: #3987e5; --s2: #d95926; --s3: #199e70; --neutral: #55544f; --hl: #ffffff;
+}
+* { box-sizing: border-box; }
+body { margin: 0; background: var(--surface-0); color: var(--text-primary); font: 15px/1.5 system-ui, -apple-system, "Segoe UI", sans-serif; }
+main { max-width: 1180px; margin: 0 auto; padding: 24px 16px 48px; }
+h1 { font-size: 24px; margin: 0 0 4px; }
+.lede { color: var(--text-secondary); margin: 0 0 18px; max-width: 80ch; }
+.controls { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; background: var(--surface-1); border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px; margin-bottom: 14px; position: sticky; top: 0; z-index: 5; }
+button { font: inherit; font-size: 14px; padding: 6px 12px; border-radius: 7px; border: 1px solid var(--border); background: var(--surface-0); color: var(--text-primary); cursor: pointer; }
+button:hover { border-color: var(--text-muted); }
+button.primary { background: var(--s1); border-color: var(--s1); color: #fff; }
+.slider { display: flex; align-items: center; gap: 8px; flex: 1 1 260px; }
+.slider input { flex: 1; accent-color: var(--s1); min-width: 0; }
+.stats { display: flex; flex-wrap: wrap; gap: 4px 18px; font-variant-numeric: tabular-nums; font-size: 14px; color: var(--text-secondary); }
+.stats b { color: var(--text-primary); font-weight: 600; }
+.story { background: var(--surface-1); border: 1px solid var(--border); border-left: 4px solid var(--s1); border-radius: 10px; padding: 12px 16px; margin-bottom: 14px; min-height: 76px; }
+.story h2 { font-size: 15px; margin: 0 0 2px; }
+.story p { margin: 0; color: var(--text-secondary); }
+.grid { display: grid; grid-template-columns: 1fr 1.45fr 1fr; gap: 14px; }
+.card { background: var(--surface-1); border: 1px solid var(--border); border-radius: 10px; padding: 12px 14px 14px; min-width: 0; }
+.card h3 { font-size: 14px; margin: 0; }
+.card .sub { font-size: 13px; color: var(--text-muted); margin: 0 0 8px; }
+canvas { width: 100%; height: auto; display: block; border-radius: 4px; image-rendering: pixelated; cursor: crosshair; }
+.maps2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.maps2 .cap { font-size: 12px; color: var(--text-muted); margin: 0 0 3px; }
+.ramp { display: flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text-muted); margin-top: 6px; font-variant-numeric: tabular-nums; }
+.ramp span.bar { flex: 1; height: 8px; border-radius: 4px; }
+svg { width: 100%; height: auto; display: block; overflow: visible; }
+svg text { fill: var(--text-muted); font-size: 11px; font-variant-numeric: tabular-nums; }
+#v2 text { font-size: 12.5px; }
+#v2 text.hd { font-size: 13px; }
+svg text.lab { fill: var(--text-secondary); }
+svg text.hd { fill: var(--text-primary); font-weight: 600; font-size: 11.5px; }
+.axis { stroke: var(--border); }
+.gridline { stroke: var(--grid); }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 14px; font-size: 13px; color: var(--text-secondary); margin-top: 6px; }
+.legend i { display: inline-block; width: 12px; height: 12px; border-radius: 3px; margin-right: 5px; vertical-align: -2px; }
+.legend i.line { height: 3px; border-radius: 2px; vertical-align: 3px; }
+.legend i.dot { border-radius: 50%; }
+.legend i.dash { height: 0; border-top: 2px dashed var(--text-muted); border-radius: 0; vertical-align: 3px; }
+.row2 { display: grid; grid-template-columns: 1.1fr 1fr; gap: 14px; margin-top: 14px; }
+.terms dt { font-weight: 600; margin-top: 8px; }
+.terms dd { margin: 0; color: var(--text-secondary); }
+.check { display: grid; grid-template-columns: auto auto; justify-content: start; gap: 2px 18px; font-variant-numeric: tabular-nums; font-size: 14px; margin: 8px 0 10px; }
+.check .h { color: var(--text-muted); font-size: 12px; }
+.check b { font-weight: 600; }
+.tip { position: fixed; pointer-events: none; background: var(--surface-1); border: 1px solid var(--border); border-radius: 8px; padding: 6px 9px; font-size: 13px; box-shadow: 0 4px 14px rgba(0,0,0,.18); display: none; z-index: 10; font-variant-numeric: tabular-nums; }
+.hint { font-size: 12px; color: var(--text-muted); margin-top: 4px; }
+label.chk { font-size: 13px; color: var(--text-secondary); display: inline-flex; gap: 6px; align-items: center; margin-top: 6px; }
+@media (max-width: 900px) { .grid, .row2 { grid-template-columns: 1fr; } }
+/* ---- guía de ecuaciones ---- */
+.guide { background: var(--surface-1); border: 1px solid var(--border); border-radius: 10px; padding: 14px 16px 16px; margin-bottom: 14px; }
+.steps { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 12px; }
+.steps button { font-size: 13px; padding: 4px 10px; }
+.steps button.on { background: var(--s1); border-color: var(--s1); color: #fff; }
+.guide h2 { font-size: 18px; margin: 0; }
+.guide .sec { font-size: 12px; color: var(--text-muted); margin: 0 0 8px; }
+.eq { font-family: "Cambria Math", "STIX Two Math", "Latin Modern Math", "Noto Serif", Georgia, serif; font-size: 21px; background: var(--surface-0); border-radius: 8px; padding: 12px 14px; margin: 6px 0 10px; overflow-x: auto; display: flex; flex-direction: column; gap: 10px; align-items: center; }
+.eq .ln { display: flex; align-items: center; gap: 4px; white-space: nowrap; width: 100%; justify-content: center; position: relative; }
+.eq .eqn { position: absolute; right: 0; font-size: 15px; color: var(--text-muted); font-family: system-ui, sans-serif; }
+.eq i { font-style: italic; }
+.fr { display: inline-flex; flex-direction: column; vertical-align: middle; text-align: center; line-height: 1.15; margin: 0 2px; }
+.fr > span:first-child { border-bottom: 1.2px solid currentColor; padding: 0 4px 1px; }
+.fr > span:last-child { padding-top: 1px; }
+.sm { display: inline-flex; flex-direction: column; align-items: center; vertical-align: middle; line-height: 1; margin: 0 3px; }
+.sm .op { font-size: 1.45em; line-height: 1; }
+.sm small { font-size: .52em; }
+.gtext { color: var(--text-secondary); max-width: 95ch; }
+.gtext p { margin: 0 0 8px; }
+.gbox { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 8px; }
+.gbox > div { border: 1px solid var(--border); border-radius: 8px; padding: 8px 12px; font-size: 14px; color: var(--text-secondary); }
+.gbox .k { font-size: 12px; font-weight: 600; color: var(--text-muted); text-transform: uppercase; letter-spacing: .04em; display: block; margin-bottom: 2px; }
+.gbox .notes { border-left: 3px solid var(--s2); font-style: italic; }
+.gnav { display: flex; gap: 8px; justify-content: space-between; margin-top: 12px; }
+.gnav .look { font-size: 13px; color: var(--text-secondary); align-self: center; flex: 1; padding: 0 8px; }
+.card.focus { outline: 2.5px solid var(--s1); outline-offset: 2px; }
+#toy { display: none; grid-template-columns: minmax(0, 1.3fr) minmax(0, 1fr); gap: 14px; align-items: center; border: 1px solid var(--border); border-radius: 8px; padding: 10px 12px; margin-top: 8px; }
+.acc { position: relative; display: inline-block; }
+.acc::before { content: attr(data-a); position: absolute; left: 0; right: 0; top: -.42em; text-align: center; font-style: normal; font-size: .9em; }
+#toySvg { max-width: 440px; margin: 0 auto; }
+#toy .tb { display: flex; flex-wrap: wrap; gap: 6px; margin: 6px 0; }
+#toy .tb button { font-size: 13px; padding: 3px 9px; }
+#toy .tstats { font-variant-numeric: tabular-nums; font-size: 14px; color: var(--text-secondary); }
+#toy .tstats b { color: var(--text-primary); }
+@media (max-width: 700px) { .gbox, #toy { grid-template-columns: 1fr; } .gnav { flex-wrap: wrap; } .gnav .look { order: -1; flex-basis: 100%; padding: 0 0 4px; } .eq { font-size: 17px; align-items: flex-start; } .eq .ln { justify-content: flex-start; } .eq .eqn { position: static; margin-left: 10px; } }
+
+
+.phase { display: flex; gap: 6px; margin: 0 0 8px; }
+.phase span { font-size: 12.5px; padding: 3px 10px; border-radius: 999px; border: 1px solid var(--border); color: var(--text-muted); }
+.phase span.on { background: var(--surface-0); color: var(--text-primary); border-color: var(--text-muted); font-weight: 600; }
+.steps button.on, .tb button.on { background: var(--s1); border-color: var(--s1); color: #fff; }
+.toy { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 16px; align-items: center; border: 1px solid var(--border); border-radius: 8px; padding: 12px; margin: 10px 0; }
+.toysvg { max-width: 470px; margin: 0 auto; }
+.casesvg { max-width: 620px; margin: 10px auto 0; }
+.tside .tstats { font-variant-numeric: tabular-nums; font-size: 14px; color: var(--text-secondary); line-height: 1.7; }
+.tside .tstats b { color: var(--text-primary); }
+.tb { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0; }
+.tb button { font-size: 13px; padding: 3px 9px; }
+.legend i.tri.hollow { border-bottom-width: 11px; opacity: .9; }
+.legend i.tri { width: 0; height: 0; border-radius: 0; background: none !important; border-left: 6px solid transparent; border-right: 6px solid transparent; border-bottom: 11px solid var(--text-muted); }
+.stagev { margin: 6px 0; }
+.stagev .tstats { margin-top: 8px; font-variant-numeric: tabular-nums; font-size: 14px; color: var(--text-secondary); text-align: center; }
+.maps1 { max-width: 340px; margin: 10px auto 0; }
+.stagev .maps2 { max-width: 560px; margin: 10px auto 0; gap: 14px; align-items: start; }
+.gq { border: 1px solid var(--border); border-left: 3px solid var(--s1); border-radius: 8px; padding: 8px 12px; margin: 8px 0; font-size: 14.5px; }
+.gq .k { font-size: 12px; font-weight: 600; color: var(--text-muted); text-transform: uppercase; letter-spacing: .04em; display: block; }
+.gq p { margin: 2px 0 6px; }
+.gq .qa { color: var(--text-secondary); border-top: 1px dashed var(--border); padding-top: 6px; }
+.gq button { font-size: 13px; padding: 3px 10px; }
+.gnotes { border: 1px solid var(--border); border-left: 3px solid var(--s2); border-radius: 8px; padding: 8px 12px; font-size: 14px; color: var(--text-secondary); font-style: italic; margin-top: 6px; }
+.gnotes .k { font-size: 12px; font-weight: 600; font-style: normal; color: var(--text-muted); text-transform: uppercase; letter-spacing: .04em; display: block; margin-bottom: 2px; }
+.exh { font-size: 18px; margin: 24px 0 10px; }
+@media (max-width: 700px) { .toy { grid-template-columns: 1fr; } }
+html.peli main { max-width: 1840px; padding-top: 14px; }
+html.peli .lede { display: none; }
+html.peli body { zoom: 0.8; }
+html.peli .gnav button { display: none; }
+html.peli .gnav .look { font-size: 15px; padding: 0; }
+html.peli .controls { position: static; }
+</style>
+</head>
+<body>
+<main>
+  <h1>Regularización ℓ₁ en MaxEnt: cuánto creerle a la muestra</h1>
+  <p class="lede">Una guía en 7 pasos por la sección 2.1 de Phillips, Anderson y Schapire (2006), de la entropía a la regularización. Cada paso tiene dos partes: primero la idea matemática con una distribución de probabilidad sobre 8 clases de temperatura, y después la misma idea en el ejemplo, con 15 presencias en un paisaje de 1600 píxeles.</p>
+
+  <div class="guide" id="guide">
+    <div class="steps" id="steps"></div>
+    <div class="phase"><span id="ph-a">① La idea</span><span id="ph-b">② En el ejemplo</span></div>
+    <h2 id="g-h"></h2>
+    <p class="sec" id="g-sec"></p>
+    <div class="eq" id="g-eq"></div>
+    <div class="gtext" id="g-text"></div>
+    <div class="gq" id="g-q"><span class="k">Antes de mover nada</span><p id="g-qt"></p><button id="g-qb">Ver respuesta</button><p id="g-qa" class="qa"></p></div>
+    <div id="stage"></div>
+    <div class="gnotes" id="g-notes"></div>
+    <div class="gnav"><button id="g-prev">◀ Anterior</button><span class="look" id="g-look"></span><button id="g-next" class="primary">Siguiente ▶</button></div>
+  </div>
+
+  <div id="explorer" style="display:none">
+  <h2 class="exh">El explorador: los 20 rasgos, los mapas y las curvas a la vez</h2>
+  <div class="controls" id="controls">
+    <button id="play" class="primary">▶ Aumentar β</button>
+    <button id="reset">↺ β = 0</button>
+    <div class="slider"><label for="ctl">β (multiplicador)</label><input id="ctl" type="range" min="0" step="1" value="0"><span id="ctlv" style="min-width:4ch;font-variant-numeric:tabular-nums">0</span></div>
+    <div class="stats">
+      <span>rasgos activos <b id="m-act">0</b></span>
+      <span>ganancia entrenamiento <b id="m-tr">0</b></span>
+      <span>ganancia prueba <b id="m-te">0</b></span>
+    </div>
+  </div>
+
+  <div class="story" id="story"><h2 id="st-h"></h2><p id="st-p"></p></div>
+
+  <div class="grid">
+    <div class="card" id="card1">
+      <h3>1 · Datos: dos variables y 15 presencias</h3>
+      <p class="sub" id="sub1">La especie solo depende de T. P es una variable que no le importa.</p>
+      <div class="maps2">
+        <div><p class="cap" id="capT">Temperatura</p><canvas id="mapT" width="200" height="200"></canvas></div>
+        <div><p class="cap" id="capP">Precipitación</p><canvas id="mapP" width="200" height="200"></canvas></div>
+      </div>
+      <div class="ramp"><span id="tmin"></span><span class="bar" id="rampO"></span><span>alto</span></div>
+      <div class="legend"><span><i class="dot" style="background:var(--s2)"></i>presencias de entrenamiento (15)</span></div>
+      <p class="hint">Pasa el cursor sobre un rasgo en la vista 2: aquí verás sus valores en gris.</p>
+    </div>
+    <div class="card" id="card2">
+      <h3>2 · Las 20 restricciones relajadas</h3>
+      <p class="sub">Promedio de cada rasgo (escala 0–1) y su peso λ</p>
+      <svg id="v2" viewBox="0 0 440 452" role="img" aria-label="Promedios de los rasgos en presencias, fondo y modelo, con bandas de tolerancia β y pesos λ"></svg>
+      <div class="legend">
+        <span><i class="dot" style="background:var(--s2)"></i>presencias</span>
+        <span><i style="background:var(--s2);opacity:.28"></i>banda ±β</span>
+        <span><i class="dot" style="background:var(--s1)"></i>modelo</span>
+        <span><i class="line" style="background:var(--neutral);width:3px;height:12px;vertical-align:-2px"></i>fondo (uniforme)</span>
+      </div>
+      <p class="hint">Regla del lasso: si el punto azul toca el borde de la banda, el rasgo está activo (λ ≠ 0). Si queda adentro, λ = 0. Pasa el cursor por una fila o por una celda de los mapas.</p>
+    </div>
+    <div class="card" id="card3">
+      <h3>3 · Resultado: idoneidad</h3>
+      <p class="sub">Salida cloglog del modelo para cada celda</p>
+      <canvas id="mapS" width="400" height="400"></canvas>
+      <div class="ramp"><span>0</span><span class="bar" id="rampV"></span><span>1</span></div>
+      <label class="chk"><input type="checkbox" id="showTest"> mostrar las 200 presencias de prueba</label>
+      <svg id="respT" viewBox="0 0 320 130" style="margin-top:8px" role="img" aria-label="Curva de respuesta a la temperatura"></svg>
+      <svg id="respP" viewBox="0 0 320 130" style="margin-top:4px" role="img" aria-label="Curva de respuesta a la precipitación"></svg>
+      <div class="legend"><span><i class="line" style="background:var(--s1)"></i>respuesta del modelo</span><span><i class="dash"></i>respuesta verdadera</span></div>
+    </div>
+  </div>
+
+  <div class="row2">
+    <div class="card" id="card4">
+      <h3>La condición y el precio de cumplirla</h3>
+      <p class="sub">Para cada rasgo: |modelo − presencias| ≤ β<sub>j</sub>. El modelo elegido es el de máxima entropía que cumple las 20.</p>
+      <div class="check">
+        <span class="h">restricciones cumplidas</span><b id="c-ok"></b>
+        <span class="h">rasgos activos (λ ≠ 0)</span><b id="c-act"></b>
+        <span class="h">de ellos, de precipitación</span><b id="c-p"></b>
+        <span class="h">entropía H</span><b id="c-H"></b>
+        <span class="h">ganancia entrenamiento / prueba</span><b id="c-g"></b>
+      </div>
+      <svg id="gain" viewBox="0 0 520 200" role="img" aria-label="Ganancia de entrenamiento y de prueba según β"></svg>
+      <div class="legend"><span><i class="line" style="background:var(--s2)"></i>ganancia con las 15 presencias de entrenamiento</span><span><i class="line" style="background:var(--s3)"></i>ganancia con 200 presencias de prueba</span></div>
+    </div>
+    <div class="card">
+      <h3>Términos</h3>
+      <dl class="terms">
+        <dt>Rasgos (features)</dt><dd>Transformaciones de T y de P: lineal, cuadrático y bisagras (hinge), que valen 0 de un lado de un umbral y crecen del otro, como «T &gt; 15°».</dd>
+        <dt>Restricción relajada</dt><dd>En lugar de exigir que el promedio del modelo sea igual al de las presencias, se exige que quede a menos de β<sub>j</sub>. Es la banda naranja de la vista 2.</dd>
+        <dt>β<sub>j</sub></dt><dd>El ancho de la banda del rasgo j: β × (desv. estándar del rasgo en las presencias) / √m. Con pocas presencias el promedio es incierto y la banda es más ancha.</dd>
+        <dt>Regularización ℓ₁ (lasso)</dt><dd>Relajar las restricciones equivale a minimizar log loss + Σ β<sub>j</sub>|λ<sub>j</sub>|. La penalización por |λ| empuja pesos exactamente a cero.</dd>
+        <dt>λ y rasgo activo</dt><dd>El peso de cada rasgo en q(x) ∝ exp(λ·f(x)). Un rasgo con λ = 0 no existe para el modelo.</dd>
+        <dt>Cloglog</dt><dd>La escala del mapa 3. Convierte π̂(x), que suma 1 entre los 1600 píxeles, en un índice de 0 a 1: 1 − exp(−e<sup>H</sup>·π̂(x)). Con el modelo uniforme todos los píxeles valen 1 − e⁻¹ ≈ 0.63. No es una probabilidad de presencia.</dd>
+        <dt>Ganancia</dt><dd>Cuánto mejor predice el modelo un conjunto de presencias que un mapa uniforme (log-verosimilitud media + ln N). Negativa: peor que no saber nada.</dd>
+        <dt>Sobreajuste / subajuste</dt><dd>Sobreajuste: el modelo aprende el ruido de las 15 presencias (alta ganancia de entrenamiento, mala de prueba). Subajuste: β tan grande que ignora información real.</dd>
+      </dl>
+      <p class="hint">Simplificaciones: solo 2 variables y 20 rasgos sin productos; β<sub>j</sub> con una fórmula simple (el Maxent real usa tablas de β por tipo de rasgo y tamaño de muestra, así que su multiplicador 1 no corresponde al 1 de aquí); ajuste por gradiente proximal acelerado (FISTA) en vez de las actualizaciones secuenciales de Maxent; con β = 0 algunos pesos crecen sin límite y el ajuste se corta a las 3000 iteraciones. Las presencias de prueba salen de la distribución verdadera, algo que en la vida real no se tiene.</p>
+    </div>
+  </div>
+  </div>
+</main>
+<div class="tip" id="tip"></div>
+
+<script>
+// ===== Utilidades =====
+function mulberry32(seed) { return () => { seed |= 0; seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+const css = (v) => getComputedStyle(document.documentElement).getPropertyValue(v).trim();
+const VIRIDIS = ["#440154", "#482878", "#3e4989", "#31688e", "#26828e", "#1f9e89", "#35b779", "#6ece58", "#b5de2b", "#fde725"];
+const ORANGES = ["#fff3e3", "#fdd0a2", "#fdae6b", "#f16913", "#c4410a", "#7f2704"];
+const GRAYS = ["#f2f2f0", "#1c1c1b"];
+const hex = (h) => [1, 3, 5].map((o) => parseInt(h.slice(o, o + 2), 16));
+function rampAt(stops, t) { t = Math.min(1, Math.max(0, t)); const x = t * (stops.length - 1), i = Math.min(stops.length - 2, Math.floor(x)), f = x - i; const a = hex(stops[i]), b = hex(stops[i + 1]); return a.map((v, q) => Math.round(v + (b[q] - v) * f)); }
+const NS = "http://www.w3.org/2000/svg";
+const el = (tag, attrs = {}, parent) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (parent) parent.appendChild(e); return e; };
+const fmt = (v, d = 2) => (v >= 0 ? "+" : "−") + Math.abs(v).toFixed(d);
+const f2 = (v, d = 2) => (v < 0 ? "−" : "") + Math.abs(v).toFixed(d);
+function paintGrid(canvas, cells, G, colorOf, dim) {
+  const ctx = canvas.getContext("2d"), PX = canvas.width / G;
+  cells.forEach((c, k) => { const [r, g, b] = colorOf(c, k); ctx.fillStyle = `rgb(${r},${g},${b})`; ctx.fillRect(c.i * PX, c.j * PX, PX + 0.5, PX + 0.5); });
+  if (dim) { ctx.fillStyle = "rgba(0,0,0,0.55)"; cells.forEach((c, k) => { if (dim(c, k)) ctx.fillRect(c.i * PX, c.j * PX, PX + 0.5, PX + 0.5); }); }
+}
+function dotsOnGrid(canvas, cells, G, ks, color, r = 4.2, hollow = false) {
+  const ctx = canvas.getContext("2d"), PX = canvas.width / G, ring = css("--surface-1");
+  ks.forEach((k) => { const c = cells[k]; ctx.beginPath(); ctx.arc((c.i + 0.5) * PX, (c.j + 0.5) * PX, r, 0, Math.PI * 2); if (hollow) { ctx.lineWidth = 1.6; ctx.strokeStyle = color; ctx.stroke(); } else { ctx.fillStyle = color; ctx.fill(); ctx.lineWidth = 2; ctx.strokeStyle = ring; ctx.stroke(); } });
+}
+const tip = document.getElementById("tip");
+function showTip(ev, html) { tip.innerHTML = html; tip.style.display = "block"; const w = tip.offsetWidth; tip.style.left = Math.min(innerWidth - w - 8, ev.clientX + 14) + "px"; tip.style.top = ev.clientY + 14 + "px"; }
+function hideTip() { tip.style.display = "none"; }
+
+// ===== 1. Modelo =====
+const G = 40, NP = 15, NT = 200, OPT = 17, SD = 2.2;
+const gauss = (u, v, cu, cv, s) => Math.exp(-((u - cu) ** 2 + (v - cv) ** 2) / (2 * s * s));
+const cells = [];
+for (let j = 0; j < G; j++) for (let i = 0; i < G; i++) {
+  const u = i * 9 / (G - 1), v = j * 9 / (G - 1);
+  const ripple = 120 * Math.sin(u * 1.7 + v * 0.6) * Math.cos(v * 1.3 - u * 0.4);
+  const elev = 350 + 2300 * gauss(u, v, 6.4, 3.2, 2.3) + 1100 * gauss(u, v, 1.8, 7.2, 1.5) + 40 * (9 - v) + ripple;
+  const P = 900 + 1800 * (u / 9) + 700 * gauss(u, v, 2.5, 2.5, 1.8) - 500 * gauss(u, v, 7, 7.5, 1.6) + 150 * Math.sin(u * 2.3) * Math.cos(v * 1.9);
+  cells.push({ i, j, elev, T: 27 - 0.0065 * elev, P });
+}
+const N = cells.length;
+const rand = mulberry32(7);
+const wTrue = cells.map((c) => Math.exp(-((c.T - OPT) ** 2) / (2 * SD * SD)));
+function draw(n, uniq) { const out = [], pool = wTrue.map((w, k) => ({ k, w })); while (out.length < n) { const tot = pool.reduce((s, p) => s + p.w, 0); let r = rand() * tot; const at = pool.findIndex((p) => (r -= p.w) <= 0); out.push(pool[at].k); if (uniq) pool.splice(at, 1); } return out; }
+const pres = draw(NP, true), test = draw(NT, false);
+const isPres = new Set(pres);
+const tl = Math.min(...cells.map((c) => c.T)), th = Math.max(...cells.map((c) => c.T));
+const pl = Math.min(...cells.map((c) => c.P)), ph = Math.max(...cells.map((c) => c.P));
+const KN = [0.2, 0.4, 0.6, 0.8];
+const FEAT = [];
+for (const v of ["T", "P"]) {
+  const lo = v === "T" ? tl : pl, hi = v === "T" ? th : ph, un = v === "T" ? "°" : "";
+  const real = (k) => (v === "T" ? (lo + k * (hi - lo)).toFixed(0) : Math.round((lo + k * (hi - lo)) / 50) * 50);
+  FEAT.push({ nm: `${v} lineal`, v, f: (z) => z });
+  FEAT.push({ nm: `${v}²`, v, f: (z) => z * z });
+  KN.forEach((k) => FEAT.push({ nm: `${v} > ${real(k)}${un}`, v, f: (z) => Math.max(0, z - k) / (1 - k) }));
+  KN.forEach((k) => FEAT.push({ nm: `${v} < ${real(k)}${un}`, v, f: (z) => Math.max(0, k - z) / k }));
+}
+const D = FEAT.length, DT = D / 2;
+const zOf = (c) => [(c.T - tl) / (th - tl), (c.P - pl) / (ph - pl)];
+const F = cells.map((c) => { const [zt, zp] = zOf(c); return FEAT.map((ft) => ft.f(ft.v === "T" ? zt : zp)); });
+const emp = FEAT.map((_, j) => pres.reduce((s, k) => s + F[k][j], 0) / NP);
+const bgMean = FEAT.map((_, j) => F.reduce((s, f) => s + f[j], 0) / N);
+const sdp = FEAT.map((_, j) => Math.sqrt(pres.reduce((s, k) => s + (F[k][j] - emp[j]) ** 2, 0) / NP));
+
+function dist(l) {
+  const raw = new Float64Array(N); let top = -Infinity;
+  for (let k = 0; k < N; k++) { let s = 0; const f = F[k]; for (let j = 0; j < D; j++) s += l[j] * f[j]; raw[k] = s; if (s > top) top = s; }
+  const p = new Float64Array(N); let Z = 0;
+  for (let k = 0; k < N; k++) { p[k] = Math.exp(raw[k] - top); Z += p[k]; }
+  for (let k = 0; k < N; k++) p[k] /= Z;
+  return { p, lnZ: Math.log(Z) + top, top };
+}
+function expect(p) { const m = new Array(D).fill(0); for (let k = 0; k < N; k++) { const f = F[k], v = p[k]; for (let j = 0; j < D; j++) m[j] += v * f[j]; } return m; }
+// FISTA: minimiza ln Z(λ) − λ·π̃[f] + Σ β_j |λ_j|
+function solve(beta, l0, iters) {
+  let x = l0.slice(), y = x.slice(), t = 1;
+  for (let it = 0; it < iters; it++) {
+    const m = expect(dist(y).p), xn = new Array(D);
+    for (let j = 0; j < D; j++) { const z = y[j] - (m[j] - emp[j]); xn[j] = Math.sign(z) * Math.max(0, Math.abs(z) - beta[j]); }
+    const tn = (1 + Math.sqrt(1 + 4 * t * t)) / 2;
+    y = xn.map((v, j) => v + ((t - 1) / tn) * (v - x[j])); x = xn; t = tn;
+  }
+  return x;
+}
+const BM = []; for (let q = 0; q <= 24; q++) BM.push(q === 0 ? 0 : 0.05 * Math.pow(40 / 0.05, (q - 1) / 23));
+const betaOf = (b) => sdp.map((s) => b * Math.max(s, 0.02) / Math.sqrt(NP));
+const HMAX = Math.log(N);
+const PATH = new Array(BM.length);
+{
+  let l = new Array(D).fill(0);
+  for (let q = BM.length - 1; q >= 0; q--) {
+    const beta = betaOf(BM[q]);
+    l = solve(beta, l, q === 0 ? 3000 : 400);
+    const lam = l.map((v) => (Math.abs(v) < 1e-6 ? 0 : v));
+    const d = dist(lam), m = expect(d.p);
+    let H = 0; for (let k = 0; k < N; k++) if (d.p[k] > 0) H -= d.p[k] * Math.log(d.p[k]);
+    const tr = pres.reduce((s, k) => s + Math.log(d.p[k]), 0) / NP + HMAX;
+    const te = test.reduce((s, k) => s + Math.log(d.p[k]), 0) / NT + HMAX;
+    const eH = Math.exp(H);
+    const clog = Array.from(d.p, (v) => 1 - Math.exp(-eH * v));
+    const ok = m.filter((v, j) => Math.abs(v - emp[j]) <= beta[j] + 2e-3).length;
+    PATH[q] = { b: BM[q], beta, lam, m, H, tr, te, clog, ok, ll: HMAX - tr, pen: beta.reduce((s, v, j) => s + v * Math.abs(lam[j]), 0), act: lam.filter((v) => v !== 0).length, actP: lam.slice(DT).filter((v) => v !== 0).length };
+  }
+}
+const STEPS = PATH.length - 1;
+const PEAK = PATH.reduce((bi, e, q) => (e.te > PATH[bi].te ? q : bi), 0);
+const bLabel = (b) => (b === 0 ? "0" : b < 1 ? b.toFixed(2) : b < 10 ? b.toFixed(1) : b.toFixed(0));
+
+// ===== 2. Vistas =====
+// --- colores de rampas ---
+document.getElementById("rampO").style.background = `linear-gradient(90deg, ${ORANGES.join(",")})`;
+document.getElementById("rampV").style.background = `linear-gradient(90deg, ${VIRIDIS.join(",")})`;
+document.getElementById("tmin").textContent = "bajo";
+
+let hoverFeat = -1, hoverCell = -1;
+const mapT = document.getElementById("mapT"), mapP = document.getElementById("mapP"), mapS = document.getElementById("mapS");
+const showTest = document.getElementById("showTest");
+function drawMaps() {
+  const e = state.e;
+  const fv = (k, j) => { const vals = F.map((f) => f[j]); return vals; };
+  const featVals = hoverFeat >= 0 ? F.map((f) => f[hoverFeat]) : null;
+  const fmax = featVals ? Math.max(...featVals) || 1 : 1;
+  const tCol = (c) => rampAt(ORANGES, (c.T - tl) / (th - tl)), pCol = (c) => rampAt(ORANGES, (c.P - pl) / (ph - pl));
+  const gCol = (k) => rampAt(GRAYS, featVals[k] / fmax);
+  paintGrid(mapT, cells, G, hoverFeat >= 0 && FEAT[hoverFeat].v === "T" ? (c, k) => gCol(k) : tCol);
+  paintGrid(mapP, cells, G, hoverFeat >= 0 && FEAT[hoverFeat].v === "P" ? (c, k) => gCol(k) : pCol);
+  const pc = css("--s2");
+  dotsOnGrid(mapT, cells, G, pres, pc, 2.6); dotsOnGrid(mapP, cells, G, pres, pc, 2.6);
+  paintGrid(mapS, cells, G, (c, k) => rampAt(VIRIDIS, e.clog[k]));
+  if (showTest.checked) dotsOnGrid(mapS, cells, G, [...new Set(test)], css("--s3"), 3.2, true);
+  dotsOnGrid(mapS, cells, G, pres, pc, 4.2);
+  if (hoverCell >= 0) [mapT, mapP, mapS].forEach((cv) => { const ctx = cv.getContext("2d"), PX = cv.width / G, c = cells[hoverCell]; ctx.lineWidth = 2; ctx.strokeStyle = css("--hl"); ctx.strokeRect(c.i * PX - 1, c.j * PX - 1, PX + 2, PX + 2); });
+  document.getElementById("capT").textContent = hoverFeat >= 0 && FEAT[hoverFeat].v === "T" ? `rasgo «${FEAT[hoverFeat].nm}»` : "Temperatura";
+  document.getElementById("capP").textContent = hoverFeat >= 0 && FEAT[hoverFeat].v === "P" ? `rasgo «${FEAT[hoverFeat].nm}»` : "Precipitación";
+}
+showTest.addEventListener("change", drawMaps);
+function cellAt(canvas, ev) { const r = canvas.getBoundingClientRect(); const i = Math.floor(((ev.clientX - r.left) / r.width) * G), j = Math.floor(((ev.clientY - r.top) / r.height) * G); return i >= 0 && j >= 0 && i < G && j < G ? j * G + i : -1; }
+[mapT, mapP, mapS].forEach((cv) => {
+  cv.addEventListener("pointermove", (ev) => {
+    const k = cellAt(cv, ev); if (k < 0) return;
+    if (k !== hoverCell) { hoverCell = k; drawMaps(); drawCellTicks(); }
+    const c = cells[k];
+    showTip(ev, `<b>celda ${c.i + 1}, ${c.j + 1}</b>${isPres.has(k) ? " · presencia" : ""}<br>T ${c.T.toFixed(1)} °C · P ${Math.round(c.P)} mm<br>idoneidad del modelo ${state.e.clog[k].toFixed(2)}<br>idoneidad verdadera ${wTrue[k].toFixed(2)}`);
+  });
+  cv.addEventListener("pointerleave", () => { hoverCell = -1; drawMaps(); drawCellTicks(); hideTip(); });
+});
+
+// --- Vista 2: restricciones ---
+const v2 = document.getElementById("v2");
+const V = { lab: 2, x0: 98, x1: 290, lx0: 316, lx1: 436, top: 34, rh: 19, gap: 26 };
+const vx = (v) => V.x0 + Math.min(1, Math.max(0, v)) * (V.x1 - V.x0);
+const LMAX = 30, lzero = (V.lx0 + V.lx1) / 2;
+const lx = (v) => lzero + (Math.max(-LMAX, Math.min(LMAX, v)) / LMAX) * ((V.lx1 - V.lx0) / 2);
+const rowY = (j) => V.top + j * V.rh + (j >= DT ? V.gap : 0) + 10;
+el("text", { x: V.x0, y: 12, class: "hd" }, v2).textContent = "promedio del rasgo";
+el("text", { x: V.lx0, y: 12, class: "hd" }, v2).textContent = "peso λ";
+[0, 0.5, 1].forEach((t) => el("text", { x: vx(t), y: 27, "text-anchor": "middle" }, v2).textContent = t);
+[-LMAX, 0, LMAX].forEach((t) => el("text", { x: lx(t), y: 27, "text-anchor": "middle" }, v2).textContent = t === 0 ? "0" : (t > 0 ? "+" : "−") + Math.abs(t));
+el("text", { x: V.lab, y: rowY(0) - 15, class: "hd" }, v2).textContent = "";
+const yEnd = rowY(D - 1) + 10;
+[0, 0.5, 1].forEach((t) => el("line", { x1: vx(t), x2: vx(t), y1: V.top - 2, y2: yEnd, class: t === 0 ? "axis" : "gridline" }, v2));
+el("line", { x1: lzero, x2: lzero, y1: V.top - 2, y2: yEnd, class: "axis" }, v2);
+el("text", { x: V.lab, y: rowY(0) - 13, class: "hd" }, v2);
+const grpT = el("text", { x: V.lab, y: V.top + 2, class: "hd" }, v2); grpT.textContent = "";
+const rows = [];
+for (let j = 0; j < D; j++) {
+  const y = rowY(j);
+  if (j === 0 || j === DT) {
+    el("text", { x: V.lab, y: y - 12, class: "hd" }, v2).textContent = j === 0 ? "Temperatura" : "Precipitación";
+  }
+  const g = el("g", {}, v2);
+  const hl = el("rect", { x: 0, y: y - V.rh / 2, width: 440, height: V.rh, rx: 4, fill: "var(--grid)", opacity: 0 }, g);
+  const lab = el("text", { x: V.lab + 6, y: y + 4, class: "lab" }, g); lab.textContent = FEAT[j].nm;
+  el("line", { x1: V.x0, x2: V.x1, y1: y, y2: y, class: "gridline" }, g);
+  const band = el("rect", { y: y - 6, height: 12, rx: 3, fill: "var(--s2)", opacity: 0.28 }, g);
+  el("line", { x1: vx(bgMean[j]), x2: vx(bgMean[j]), y1: y - 7, y2: y + 7, stroke: "var(--neutral)", "stroke-width": 3, "stroke-linecap": "round" }, g);
+  el("circle", { cx: vx(emp[j]), cy: y, r: 4.5, fill: "var(--s2)" }, g);
+  const md = el("circle", { cy: y, r: 4.5, fill: "var(--s1)", stroke: "var(--surface-1)", "stroke-width": 1.5 }, g);
+  const tick = el("line", { y1: y - 8, y2: y + 8, stroke: "var(--hl)", "stroke-width": 1.5, opacity: 0 }, g);
+  const bar = el("rect", { y: y - 5, height: 10, rx: 2, fill: "var(--s1)" }, g);
+  const over = el("text", { y: y + 4, "font-size": 10 }, g);
+  const hit = el("rect", { x: 0, y: y - V.rh / 2, width: 440, height: V.rh, fill: "transparent" }, g);
+  hit.addEventListener("pointerenter", () => { hoverFeat = j; drawMaps(); hlRows(); });
+  hit.addEventListener("pointermove", (ev) => { const e = state.e; showTip(ev, `<b>${FEAT[j].nm}</b><br>presencias ${emp[j].toFixed(3)}<br>modelo ${e.m[j].toFixed(3)} (dif. ${fmt(e.m[j] - emp[j], 3)})<br>banda ±β<sub>j</sub> = ±${e.beta[j].toFixed(3)}<br>fondo ${bgMean[j].toFixed(3)}<br>λ = ${f2(e.lam[j])}`); });
+  hit.addEventListener("pointerleave", () => { hoverFeat = -1; drawMaps(); hlRows(); hideTip(); });
+  rows.push({ band, md, bar, over, lab, hl, tick });
+}
+function hlRows() { rows.forEach((r, j) => r.hl.setAttribute("opacity", j === hoverFeat ? 0.9 : 0)); }
+function drawCellTicks() { rows.forEach((r, j) => { if (hoverCell < 0) r.tick.setAttribute("opacity", 0); else { const x = vx(F[hoverCell][j]); r.tick.setAttribute("x1", x); r.tick.setAttribute("x2", x); r.tick.setAttribute("opacity", 0.85); } }); }
+const cellNote = el("text", { x: V.x0, y: yEnd + 14 }, v2);
+
+// --- Curvas de respuesta ---
+function respChart(id, lo, hi, xfmt, xlabel) {
+  const svg = document.getElementById(id), M = { l: 30, r: 8, t: 8, b: 30 }, W = 320, H = 130;
+  const x = (v) => M.l + ((v - lo) / (hi - lo)) * (W - M.l - M.r), y = (v) => H - M.b - v * (H - M.t - M.b);
+  [0, 0.5, 1].forEach((v) => { el("line", { x1: M.l, x2: W - M.r, y1: y(v), y2: y(v), class: v === 0 ? "axis" : "gridline" }, svg); el("text", { x: M.l - 5, y: y(v) + 4, "text-anchor": "end" }, svg).textContent = v; });
+  for (let q = 0; q <= 4; q++) { const v = lo + (q / 4) * (hi - lo); el("text", { x: x(v), y: H - M.b + 14, "text-anchor": "middle" }, svg).textContent = xfmt(v); }
+  el("text", { x: (M.l + W - M.r) / 2, y: H - 2, "text-anchor": "middle" }, svg).textContent = xlabel;
+  const truth = el("path", { fill: "none", stroke: "var(--text-muted)", "stroke-width": 1.6, "stroke-dasharray": "4 3" }, svg);
+  const rug = el("g", {}, svg);
+  const path = el("path", { fill: "none", stroke: "var(--s1)", "stroke-width": 2.4, "stroke-linejoin": "round" }, svg);
+  return { x, y, truth, path, rug };
+}
+const RT = respChart("respT", tl, th, (v) => v.toFixed(0) + "°", "respuesta relativa a la temperatura");
+const RP = respChart("respP", pl, ph, (v) => Math.round(v / 100) * 100, "respuesta relativa a la precipitación (mm)");
+{ let d = ""; for (let q = 0; q <= 100; q++) { const T = tl + (q / 100) * (th - tl); d += (q ? "L" : "M") + RT.x(T).toFixed(1) + "," + RT.y(Math.exp(-((T - OPT) ** 2) / (2 * SD * SD))).toFixed(1); } RT.truth.setAttribute("d", d); }
+RP.truth.setAttribute("d", `M${RP.x(pl)},${RP.y(1)}L${RP.x(ph)},${RP.y(1)}`);
+pres.forEach((k) => { el("line", { x1: RT.x(cells[k].T), x2: RT.x(cells[k].T), y1: RT.y(0), y2: RT.y(0) - 6, stroke: "var(--s2)", "stroke-width": 1.5 }, RT.rug); el("line", { x1: RP.x(cells[k].P), x2: RP.x(cells[k].P), y1: RP.y(0), y2: RP.y(0) - 6, stroke: "var(--s2)", "stroke-width": 1.5 }, RP.rug); });
+function respPath(R, lam, v, lo, hi) {
+  const off = v === "T" ? 0 : DT, n = 160, sc = [];
+  for (let q = 0; q <= n; q++) { const z = q / n; let s = 0; for (let j = off; j < off + DT; j++) s += lam[j] * FEAT[j].f(z); sc.push(s); }
+  const top = Math.max(...sc);
+  return sc.map((s, q) => (q ? "L" : "M") + R.x(lo + (q / n) * (hi - lo)).toFixed(1) + "," + R.y(Math.exp(s - top)).toFixed(1)).join("");
+}
+
+// --- Gráfico de ganancia ---
+const gsvg = document.getElementById("gain");
+const GM = { l: 40, r: 14, t: 12, b: 34 }, GW = 520, GH = 200, GY0 = -1, GY1 = 1;
+const gx = (q) => GM.l + (q / STEPS) * (GW - GM.l - GM.r);
+const gy = (v) => GH - GM.b - ((Math.max(GY0, Math.min(GY1, v)) - GY0) / (GY1 - GY0)) * (GH - GM.t - GM.b);
+[-1, -0.5, 0, 0.5, 1].forEach((v) => { el("line", { x1: GM.l, x2: GW - GM.r, y1: gy(v), y2: gy(v), class: v === 0 ? "axis" : "gridline" }, gsvg); el("text", { x: GM.l - 6, y: gy(v) + 4, "text-anchor": "end" }, gsvg).textContent = f2(v, 1); });
+const qOf = (b) => 1 + 23 * Math.log(b / 0.05) / Math.log(800);
+[[0, "0"], [qOf(0.1), "0.1"], [qOf(1), "1"], [qOf(10), "10"], [STEPS, "40"]].forEach(([q, t]) => el("text", { x: gx(q), y: GH - GM.b + 16, "text-anchor": "middle" }, gsvg).textContent = t);
+el("text", { x: (GM.l + GW - GM.r) / 2, y: GH - 4, "text-anchor": "middle" }, gsvg).textContent = "β (escala logarítmica después de 0)";
+el("text", { x: GW - GM.r, y: gy(0) - 7, "text-anchor": "end" }, gsvg).textContent = "0 = igual que un mapa uniforme";
+const line = (key, col) => el("path", { d: PATH.map((e, q) => (q ? "L" : "M") + gx(q).toFixed(1) + "," + gy(e[key]).toFixed(1)).join(""), fill: "none", stroke: col, "stroke-width": 2.2 }, gsvg);
+line("tr", "var(--s2)"); line("te", "var(--s3)");
+el("text", { x: gx(0) + 6, y: gy(GY0) - 4 }, gsvg).textContent = `↓ prueba en β = 0: ${f2(PATH[0].te)}`;
+el("circle", { cx: gx(PEAK), cy: gy(PATH[PEAK].te), r: 3, fill: "none", stroke: "var(--s3)", "stroke-width": 1.5 }, gsvg);
+el("text", { x: gx(PEAK), y: gy(PATH[PEAK].te) + 18, "text-anchor": "middle" }, gsvg).textContent = "máximo de prueba";
+const gCur = el("line", { y1: GM.t, y2: GH - GM.b, stroke: "var(--hl)", "stroke-width": 1.2, "stroke-dasharray": "3 3" }, gsvg);
+const gDotTr = el("circle", { r: 4.5, fill: "var(--s2)", stroke: "var(--surface-1)", "stroke-width": 1.5 }, gsvg);
+const gDotTe = el("circle", { r: 4.5, fill: "var(--s3)", stroke: "var(--surface-1)", "stroke-width": 1.5 }, gsvg);
+
+// ===== 3. Narración =====
+function story(step, e) {
+  const bt = bLabel(e.b), P = PATH[PEAK];
+  if (step === 0) {
+    const lmax = Math.max(...e.lam.map(Math.abs));
+    return ["β = 0 · Sin regularización: el modelo copia la muestra",
+      `Las bandas tienen ancho cero, así que el modelo debe igualar exactamente los 20 promedios de las presencias. Para lograrlo usa los ${e.act} rasgos, incluidos ${e.actP} de precipitación, aunque a la especie la precipitación no le importa. Algunos pesos se disparan (|λ| máx ≈ ${lmax.toFixed(0)}) y el mapa se vuelve manchas alrededor de las 15 presencias. La ganancia de entrenamiento es alta (${f2(e.tr)}), pero con 200 presencias nuevas es ${f2(e.te)}: peor que un mapa uniforme. Eso es sobreajuste.`];
+  }
+  if (e.act === 0) return [`β = ${bt} · Ninguna restricción activa: el modelo es uniforme`,
+    `Todas las bandas son tan anchas que ya contienen el promedio del fondo, así que el modelo uniforme las cumple. Ese es el de máxima entropía (H = ${e.H.toFixed(2)} = ln ${N}), con λ = 0 en los 20 rasgos y ganancia 0. Es el paso 0 del explicador de MaxEnt. La regularización no agrega información: decide cuánto creerle a la muestra. Malentendido típico: «más β es más conservador y por lo tanto mejor». Pasado el óptimo (β ≈ ${bLabel(P.b)}), el modelo pierde hábitat real.`];
+  if (Math.abs(step - PEAK) <= 1) return [`β = ${bt} · Cerca del mejor equilibrio para estos datos`,
+    `Con ${e.act} rasgos activos (${e.actP} de precipitación) ${step === PEAK ? `el modelo logra la mayor ganancia de prueba de todo el recorrido (${f2(e.te)})` : `el modelo logra casi la mayor ganancia de prueba (${f2(e.te)}; el máximo es ${f2(P.te)} en β = ${bLabel(P.b)})`}. La curva de respuesta a T se acerca a la verdadera. ${e.actP === 0 ? "La de P es plana, como la verdadera." : `Todavía sobrevive ${e.actP === 1 ? "1 rasgo" : e.actP + " rasgos"} de P: un poco de ruido que 15 presencias no alcanzan a descartar.`} La ganancia de entrenamiento bajó a ${f2(e.tr)}: se sacrificó ajuste a la muestra para ganar en datos nuevos. El β óptimo depende de los datos, por eso se calibra (por ejemplo, con ENMeval).`];
+  if (step < PEAK) return [`β = ${bt} · La banda se abre y los rasgos caen a cero`,
+    `Cada restricción solo exige que el punto azul quede dentro de su banda naranja. Los rasgos cuyo punto azul quedó adentro tienen λ = 0: quedan ${e.act} activos (${e.actP} de precipitación). La ganancia de entrenamiento baja apenas (${f2(e.tr)}) y la de prueba sube (${f2(e.te)}), porque el modelo deja de perseguir el ruido de 15 puntos.`];
+  return [`β = ${bt} · Subajuste: las bandas dejan pasar casi todo`,
+    `Las bandas son tan anchas que una distribución casi uniforme ya las cumple. Quedan ${e.act} rasgos activos, la curva de T se aplana y ambas ganancias caen (entrenamiento ${f2(e.tr)}, prueba ${f2(e.te)}). La entropía sube a ${e.H.toFixed(2)} de un máximo de ${HMAX.toFixed(2)}.`];
+}
+
+// ===== 4. Render =====
+const state = { s: 0, e: null };
+function render() {
+  const step = Math.round(state.s);
+  const e = (state.e = PATH[step]);
+  document.getElementById("ctlv").textContent = bLabel(e.b);
+  document.getElementById("ctl").value = step;
+  rows.forEach((r, j) => {
+    const lo = vx(emp[j] - e.beta[j]), hi = vx(emp[j] + e.beta[j]);
+    r.band.setAttribute("x", lo); r.band.setAttribute("width", Math.max(0, hi - lo));
+    r.md.setAttribute("cx", vx(e.m[j]));
+    const L = e.lam[j], a = lx(0), b = lx(L);
+    r.bar.setAttribute("x", Math.min(a, b)); r.bar.setAttribute("width", Math.abs(b - a));
+    r.over.textContent = Math.abs(L) > LMAX ? (L > 0 ? `${L.toFixed(0)} ▸` : `◂ ${L.toFixed(0)}`) : "";
+    r.over.setAttribute("x", L > 0 ? V.lx1 - 30 : V.lx0 + 2);
+    r.lab.setAttribute("opacity", L === 0 ? 0.45 : 1);
+  });
+  RT.path.setAttribute("d", respPath(RT, e.lam, "T", tl, th));
+  RP.path.setAttribute("d", respPath(RP, e.lam, "P", pl, ph));
+  gCur.setAttribute("x1", gx(step)); gCur.setAttribute("x2", gx(step));
+  gDotTr.setAttribute("cx", gx(step)); gDotTr.setAttribute("cy", gy(e.tr));
+  gDotTe.setAttribute("cx", gx(step)); gDotTe.setAttribute("cy", gy(e.te));
+  document.getElementById("m-act").textContent = `${e.act} / ${D}`;
+  document.getElementById("m-tr").textContent = f2(e.tr);
+  document.getElementById("m-te").textContent = f2(e.te);
+  document.getElementById("c-ok").textContent = `${e.ok} / ${D}`;
+  document.getElementById("c-act").textContent = `${e.act} / ${D}`;
+  document.getElementById("c-p").textContent = `${e.actP} / ${DT}`;
+  document.getElementById("c-H").textContent = `${e.H.toFixed(2)} (máx ${HMAX.toFixed(2)})`;
+  document.getElementById("c-g").textContent = `${f2(e.tr)} / ${f2(e.te)}`;
+  const [h, p] = story(step, e);
+  document.getElementById("st-h").textContent = h;
+  document.getElementById("st-p").textContent = p;
+  drawMaps();
+}
+
+// ===== 5. Controles =====
+const slider = document.getElementById("ctl");
+slider.max = STEPS;
+const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+let anim = 0;
+function goTo(target) {
+  cancelAnimationFrame(anim);
+  if (still) { state.s = target; render(); return; }
+  const a = state.s, t0 = performance.now(), dur = 600 + 160 * Math.abs(target - a);
+  const step = (now) => { const u = Math.min(1, (now - t0) / dur), k = u < 0.5 ? 2 * u * u : 1 - (-2 * u + 2) ** 2 / 2; state.s = a + (target - a) * k; render(); if (u < 1) anim = requestAnimationFrame(step); else { state.s = target; render(); } };
+  anim = requestAnimationFrame(step);
+}
+document.getElementById("play").addEventListener("click", () => goTo(STEPS));
+document.getElementById("reset").addEventListener("click", () => goTo(0));
+slider.addEventListener("input", () => { cancelAnimationFrame(anim); state.s = +slider.value; render(); });
+const fromHash = new URLSearchParams(location.hash.slice(1)).get("s");
+state.s = fromHash === null ? 0 : Math.min(STEPS, Math.max(0, fromHash === "fin" ? STEPS : fromHash === "pico" ? PEAK : (+fromHash || 0)));
+render();
+
+// ===== 6. Guía paso a paso (sección 2.1 de Phillips et al. 2006) =====
+const $ = (id) => document.getElementById(id);
+const fr = (a, b) => `<span class="fr"><span>${a}</span><span>${b}</span></span>`;
+const sm = (lo, hi = "") => `<span class="sm"><small>${hi}</small><span class="op">Σ</span><small>${lo}</small></span>`;
+const ln_ = (html, n = "") => `<div class="ln">${html}${n ? `<span class="eqn">(${n})</span>` : ""}</div>`;
+const PH = '<i class="acc" data-a="ˆ">π</i>', PT = '<i class="acc" data-a="˜">π</i>', PI = "<i>π</i>";
+const E0 = PATH[0], EP = PATH[PEAK];
+
+// ---------- El mundo teórico: 8 clases de temperatura ----------
+const TK = 8, TT = Array.from({ length: TK }, (_, k) => 10 + 2 * k);
+const piT = (() => { const w = TT.map((t) => Math.exp(-((t - 14) ** 2) / (2 * 2.2 * 2.2))); const z = w.reduce((a, b) => a + b, 0); return w.map((v) => v / z); })();
+function sampleToy(m, rng) { const out = []; for (let i = 0; i < m; i++) { let r = rng(), k = 0; while (k < TK - 1 && (r -= piT[k]) > 0) k++; out.push(k); } return out.sort((a, b) => a - b); }
+const toyRng = mulberry32(5);
+const TS0 = sampleToy(6, toyRng);
+const Hof = (p) => -p.reduce((s, v) => s + (v > 0 ? v * Math.log(v) : 0), 0);
+const meanT = (p) => p.reduce((s, v, k) => s + v * TT[k], 0);
+const sMeanT = (ks) => ks.reduce((s, k) => s + TT[k], 0) / ks.length;
+const fz = (t) => (t - 17) / 7; // rasgo estandarizado para la forma de Gibbs
+const gibbs = (lam) => { const w = TT.map((t) => Math.exp(lam * fz(t))); const z = w.reduce((a, b) => a + b, 0); return { p: w.map((v) => v / z), Z: z }; };
+function lamForMean(mu) { let a = -40, b = 40; for (let i = 0; i < 80; i++) { const c = (a + b) / 2; if (meanT(gibbs(c).p) < mu) a = c; else b = c; } return (a + b) / 2; }
+const empOf = (ks) => { const c = new Array(TK).fill(0); ks.forEach((k) => (c[k] += 1 / ks.length)); return c; };
+const CE = (q) => { let s = 0; for (let k = 0; k < TK; k++) if (piT[k] > 1e-12) { if (q[k] <= 0) return Infinity; s -= piT[k] * Math.log(q[k]); } return s; };
+const fmtCE = (v) => (v === Infinity ? "∞" : v.toFixed(2));
+
+// Gráfico de barras de una distribución de probabilidad
+function toyChart(host, { ymax = 1, ticks = [0, 0.5, 1] } = {}) {
+  const W = 360, H = 206, M = { l: 32, r: 8, t: 12, b: 58 }, y0 = H - M.b;
+  const svg = el("svg", { viewBox: `0 0 ${W} ${H}`, class: "toysvg" }, host);
+  const bw = (W - M.l - M.r) / TK;
+  const tx = (t) => M.l + ((t - 9) / 16) * (W - M.l - M.r);
+  const y = (v) => y0 - (Math.min(v, ymax) / ymax) * (y0 - M.t);
+  ticks.forEach((v) => { el("line", { x1: M.l, x2: W - M.r, y1: y(v), y2: y(v), class: v === 0 ? "axis" : "gridline" }, svg); el("text", { x: M.l - 5, y: y(v) + 4, "text-anchor": "end" }, svg).textContent = v; });
+  TT.forEach((t) => (el("text", { x: tx(t), y: y0 + 13, "text-anchor": "middle" }, svg).textContent = t + "°"));
+  const gB = el("g", {}, svg), gO = el("g", {}, svg), gM = el("g", {}, svg), gT = el("g", {}, svg), gF = el("g", {}, svg), gD = el("g", {}, svg), gQ = el("g", {}, svg);
+  const mk = (g, attrs) => TT.map(() => el("rect", { rx: 3, height: 0, ...attrs }, g));
+  const bands = mk(gB, { fill: "var(--s2)", opacity: 0.25 }), ors = mk(gO, { fill: "var(--s2)" }), bars = mk(gM, { fill: "var(--s1)" });
+  const outl = el("path", { fill: "none", stroke: "var(--text-muted)", "stroke-width": 1.8, "stroke-dasharray": "4 3" }, gT);
+  const qs = TT.map((t) => { const q = el("text", { x: tx(t), y: y(0.12), "text-anchor": "middle", "font-size": 18, opacity: 0 }, gQ); q.textContent = "?"; return q; });
+  const put = (rects, p, side) => rects.forEach((r, k) => {
+    const full = bw - 8, w = side ? full / 2 : full, x = tx(TT[k]) - full / 2 + (side === "der" ? full / 2 : 0);
+    r.setAttribute("x", x); r.setAttribute("width", w);
+    if (!p) { r.setAttribute("height", 0); return; }
+    r.setAttribute("y", y(p[k])); r.setAttribute("height", Math.max(0, y0 - y(p[k])));
+  });
+  const fulc = {};
+  return {
+    model(p, side) { put(bars, p, side); },
+    sample(p, side) { put(ors, p, side); },
+    bands(lo, hi) { bands.forEach((r, k) => { const full = bw - 4; r.setAttribute("x", tx(TT[k]) - full / 2); r.setAttribute("width", full); if (!lo) return r.setAttribute("height", 0); const a = y(Math.min(1, hi[k])), b = y(Math.max(0, lo[k])); r.setAttribute("y", a); r.setAttribute("height", Math.max(1.5, b - a)); }); },
+    truth(p) { if (!p) return outl.setAttribute("d", ""); outl.setAttribute("d", p.map((v, k) => `${k ? "L" : "M"}${tx(TT[k]) - bw / 2},${y(v)}L${tx(TT[k]) + bw / 2},${y(v)}`).join("")); },
+    question(on) { qs.forEach((q) => q.setAttribute("opacity", on ? 0.6 : 0)); qs.forEach((q) => q.setAttribute("fill", "var(--text-muted)")); },
+    fulcrum(key, t, color) {
+      if (!fulc[key]) fulc[key] = el("path", key === "m" ? { fill: "none", stroke: color, "stroke-width": 2.5, "stroke-linejoin": "round" } : { fill: color, stroke: "var(--surface-1)", "stroke-width": 1.5 }, gF);
+      if (t == null) return fulc[key].setAttribute("d", "");
+      const x = tx(t), a = y0 + 18; fulc[key].setAttribute("d", `M${x},${a}L${x - 8},${a + 13}L${x + 8},${a + 13}Z`);
+    },
+    dots(ks) { gD.innerHTML = ""; const cnt = {}; ks.forEach((k) => { cnt[k] = (cnt[k] || 0) + 1; }); const seen = {}; ks.forEach((k) => { const n = cnt[k], j = (seen[k] = (seen[k] || 0) + 1) - 1; el("circle", { cx: tx(TT[k]) + (j - (n - 1) / 2) * 9, cy: y0 + 45, r: 4, fill: "var(--s2)", stroke: "var(--surface-1)", "stroke-width": 1.5 }, gD); }); },
+  };
+}
+// Curva pequeña (log loss o entropía contra un parámetro)
+function curveChart(host, { W = 360, H = 130, xs, ys, xlabel, ylabel, x0, x1, y0v, y1v, color = "var(--s1)" }) {
+  const M = { l: 40, r: 10, t: 10, b: 30 };
+  const svg = el("svg", { viewBox: `0 0 ${W} ${H}`, class: "toysvg" }, host);
+  const x = (v) => M.l + ((v - x0) / (x1 - x0)) * (W - M.l - M.r);
+  const y = (v) => H - M.b - ((Math.min(y1v, Math.max(y0v, v)) - y0v) / (y1v - y0v)) * (H - M.t - M.b);
+  [y0v, (y0v + y1v) / 2, y1v].forEach((v, i) => { el("line", { x1: M.l, x2: W - M.r, y1: y(v), y2: y(v), class: i ? "gridline" : "axis" }, svg); el("text", { x: M.l - 5, y: y(v) + 4, "text-anchor": "end" }, svg).textContent = v.toFixed(1); });
+  [x0, (x0 + x1) / 2, x1].forEach((v) => (el("text", { x: x(v), y: H - M.b + 14, "text-anchor": "middle" }, svg).textContent = +v.toFixed(2)));
+  el("text", { x: (M.l + W - M.r) / 2, y: H - 2, "text-anchor": "middle" }, svg).textContent = xlabel;
+  el("text", { x: M.l + 4, y: M.t + 2 }, svg).textContent = ylabel;
+  el("path", { d: xs.map((v, i) => `${i ? "L" : "M"}${x(v).toFixed(1)},${y(ys[i]).toFixed(1)}`).join(""), fill: "none", stroke: color, "stroke-width": 2.2 }, svg);
+  const mk = el("circle", { r: 5, fill: color, stroke: "var(--surface-1)", "stroke-width": 2 }, svg);
+  const vline = el("line", { y1: M.t, y2: H - M.b, stroke: "var(--hl)", "stroke-width": 1, "stroke-dasharray": "3 3" }, svg);
+  return { set(xv, yv) { mk.setAttribute("cx", x(xv)); mk.setAttribute("cy", y(yv)); vline.setAttribute("x1", x(xv)); vline.setAttribute("x2", x(xv)); }, mark(xv, yv, label) { el("circle", { cx: x(xv), cy: y(yv), r: 3, fill: "none", stroke: "var(--text-muted)", "stroke-width": 1.5 }, svg); el("text", { x: x(xv), y: y(yv) + 16, "text-anchor": "middle" }, svg).textContent = label; } };
+}
+const toyBox = (host) => { const d = document.createElement("div"); d.className = "toy"; host.appendChild(d); const c = document.createElement("div"), s = document.createElement("div"); s.className = "tside"; d.append(c, s); return [c, s]; };
+const html = (host, h) => { const d = document.createElement("div"); d.innerHTML = h; host.appendChild(d); return d; };
+const legendToy = (items) => `<div class="legend">${items.map(([c, t, k]) => `<span><i class="${k || ""}" style="${k === "tri" ? "border-bottom-color:" + c : "background:" + c}"></i>${t}</span>`).join("")}</div>`;
+const LEG = { modelo: ["var(--s1)", "modelo π̂"], muestra: ["var(--s2)", "muestra π̃"], verdad: ["transparent", "π verdadera (oculta)", "dash"], apoyoM: ["var(--s1)", "media del modelo π̂[f]", "tri"], apoyoS: ["var(--s2)", "media de la muestra π̃[f]", "tri"], puntos: ["var(--s2)", "puntos de la muestra", "dot"] };
+
+// ---------- Datos reales para las fases «en el ejemplo» ----------
+const presMeanT = pres.reduce((s, k) => s + cells[k].T, 0) / NP;
+const bgMeanT = cells.reduce((s, c) => s + c.T, 0) / N;
+const meanTof = (p) => { let s = 0; for (let k = 0; k < N; k++) s += p[k] * cells[k].T; return s; };
+function solveSub(idx, iters = 1500) { const beta = FEAT.map((_, j) => (idx.includes(j) ? 0 : 1e9)); const lam = solve(beta, new Array(D).fill(0), iters); const d = dist(lam); let H = 0; for (let k = 0; k < N; k++) if (d.p[k] > 0) H -= d.p[k] * Math.log(d.p[k]); const ll = pres.reduce((s, k) => s - Math.log(d.p[k]), 0) / NP; return { lam, p: d.p, H, ll }; }
+const M1 = solveSub([0]), M2 = solveSub([0, 1]);
+const HB0 = Math.floor(tl), HNB = Math.ceil(th) - HB0;
+const hbin = (T) => Math.min(HNB - 1, Math.max(0, Math.floor(T - HB0)));
+const hbg = new Array(HNB).fill(0), hpr = new Array(HNB).fill(0);
+cells.forEach((c) => (hbg[hbin(c.T)] += 1 / N)); pres.forEach((k) => (hpr[hbin(cells[k].T)] += 1 / NP));
+function histChart(host) {
+  const W = 480, H = 236, M = { l: 40, r: 10, t: 10, b: 58 }, y0 = H - M.b, ymax = 0.32;
+  const svg = el("svg", { viewBox: `0 0 ${W} ${H}`, class: "casesvg" }, host);
+  const x = (T) => M.l + ((T - HB0) / HNB) * (W - M.l - M.r), y = (v) => y0 - (Math.min(v, ymax) / ymax) * (y0 - M.t), bw = (W - M.l - M.r) / HNB;
+  [0, 0.1, 0.2, 0.3].forEach((v) => { el("line", { x1: M.l, x2: W - M.r, y1: y(v), y2: y(v), class: v ? "gridline" : "axis" }, svg); el("text", { x: M.l - 5, y: y(v) + 4, "text-anchor": "end" }, svg).textContent = Math.round(v * 100) + "%"; });
+  for (let T = HB0; T <= HB0 + HNB; T += 2) el("text", { x: x(T), y: y0 + 13, "text-anchor": "middle" }, svg).textContent = T + "°";
+  el("text", { x: (M.l + W - M.r) / 2, y: H - 2, "text-anchor": "middle" }, svg).textContent = "temperatura del píxel (°C)";
+  for (let b = 0; b < HNB; b++) { el("rect", { x: x(HB0 + b) + 1, width: bw / 2 - 1.5, y: y(hbg[b]), height: y0 - y(hbg[b]), rx: 2, fill: "var(--neutral)" }, svg); el("rect", { x: x(HB0 + b) + bw / 2 + 0.5, width: bw / 2 - 1.5, y: y(hpr[b]), height: y0 - y(hpr[b]), rx: 2, fill: "var(--s2)" }, svg); }
+  const mpath = el("path", { fill: "none", stroke: "var(--s1)", "stroke-width": 2.6 }, svg);
+  const fulc = {};
+  return {
+    fulcrum(key, T, color) { if (!fulc[key]) fulc[key] = el("path", key === "m" ? { fill: "none", stroke: color, "stroke-width": 2.5, "stroke-linejoin": "round" } : { fill: color, stroke: "var(--surface-1)", "stroke-width": 1.5 }, svg); if (T == null) return fulc[key].setAttribute("d", ""); const a = y0 + 18, xx = x(T); fulc[key].setAttribute("d", `M${xx},${a}L${xx - 8},${a + 13}L${xx + 8},${a + 13}Z`); },
+    model(p) { if (!p) return mpath.setAttribute("d", ""); const mb = new Array(HNB).fill(0); for (let k = 0; k < N; k++) mb[hbin(cells[k].T)] += p[k]; mpath.setAttribute("d", mb.map((v, b) => `${b ? "L" : "M"}${x(HB0 + b)},${y(v)}L${x(HB0 + b + 1)},${y(v)}`).join("")); },
+  };
+}
+const smallMap = (host, size, cap) => { const d = document.createElement("div"); d.innerHTML = `<p class="cap">${cap}</p>`; const cv = document.createElement("canvas"); cv.width = cv.height = size; d.appendChild(cv); host.appendChild(d); return cv; };
+
+// ---------- Los pasos ----------
+const STEPS_G = [];
+// Paso 1
+STEPS_G.push({
+  t: "El problema: una distribución que no vemos", sec: "§ 2.1.1 · The principle",
+  a: {
+    q: "Si tomas otra muestra de 6 puntos, ¿caerán en las mismas clases?", qa: "No. La muestra cambia en cada intento aunque π sea la misma. Por eso todo lo que calculemos con la muestra (π̃) es solo una estimación de π.",
+    eq: ln_(`${PI}(<i>x</i>) ≥ 0 &nbsp;&nbsp;&nbsp; ${sm("<i>x</i>∈<i>X</i>")} ${PI}(<i>x</i>) = 1`),
+    text: `<p>Imagina que el área de estudio solo tuviera <b>8 tipos de lugar</b>: 8 clases de temperatura, de 10 a 24 °C. Ese es el conjunto <b>X</b>. La especie se reparte entre ellas según una distribución de probabilidad <b>π</b>: a cada clase le toca un número no negativo, y entre todas suman 1. Gráficamente es un diagrama de barras: 8 barras cuyas alturas suman 1.</p><p>El problema es que <b>π no se ve</b>. Lo único que tenemos es una muestra: unos pocos puntos (las presencias) que cayeron en las clases con probabilidad π.</p>`,
+    notes: "«π dist. desconocida sobre conjunto finito X y son los puntos» · «P π(x) asigna probabilidad no negativa a cada punto x y la suma es 1»",
+    look: "Toma varias muestras: cambian en cada intento, aunque π sea siempre la misma.",
+    build(host) {
+      const [c, s] = toyBox(host); const ch = toyChart(c, { ymax: 0.6, ticks: [0, 0.2, 0.4, 0.6] }); let ks = TS0.slice(), spy = false;
+      const st = html(s, ""); html(s, `<label class="chk"><input type="checkbox" id="t1spy"> espiar π (en la vida real no se puede)</label><div class="tb"><button id="t1new">tomar otra muestra de 6 puntos</button></div>` + legendToy([LEG.puntos, LEG.verdad]));
+      const draw = () => { ch.truth(spy ? piT : null); ch.question(!spy); ch.dots(ks); st.innerHTML = `<div class="tstats">Clases en X: <b>8</b><br>Puntos en la muestra: <b>${ks.length}</b><br>${spy ? `Suma de π: <b>${piT.reduce((a, b) => a + b, 0).toFixed(2)}</b>` : "π: <b>desconocida</b>"}</div>`; };
+      $("t1spy").addEventListener("change", (e) => { spy = e.target.checked; draw(); });
+      $("t1new").addEventListener("click", () => { ks = sampleToy(6, toyRng); draw(); });
+      draw();
+    },
+  },
+  b: {
+    eq: ln_(`<i>X</i> = 1600 píxeles &nbsp;&nbsp;&nbsp; <i>m</i> = 15 presencias`),
+    text: `<p>En el ejemplo, X ya no son 8 clases sino <b>1600 píxeles</b> (una cuadrícula de 40 × 40), y la especie tiene <b>15 presencias</b>. π sería la probabilidad de encontrarla en cada píxel. Igual que en las 8 clases, no la conocemos: solo vemos dónde cayeron los 15 puntos.</p>`,
+    look: "Cada punto naranja es una presencia. El color de fondo es la temperatura del píxel.",
+    build(host) { const w = html(host, ""); w.className = "maps1"; const cv = smallMap(w, 320, "Temperatura y las 15 presencias"); paintGrid(cv, cells, G, (c) => rampAt(ORANGES, (c.T - tl) / (th - tl))); dotsOnGrid(cv, cells, G, pres, css("--s2"), 4.5); html(w, `<div class="ramp"><span>${tl.toFixed(0)} °C</span><span class="bar" style="background:linear-gradient(90deg,${ORANGES.join(",")})"></span><span>${th.toFixed(0)} °C</span></div>`); },
+  },
+});
+// Paso 2
+STEPS_G.push({
+  t: "La entropía: qué tan uniforme es la distribución", sec: "§ 2.1.1 · The principle",
+  a: {
+    q: "¿Qué distribución tiene más entropía: «extremos» (mitad en 10 °C y mitad en 24 °C) o «uniforme»? ¿Y cuál tiene más varianza?", qa: "«Uniforme» tiene más entropía (ln 8 = 2.08 contra ln 2 = 0.69), pero «extremos» tiene más varianza (49 °C² contra 21 °C²). La entropía mide equitatividad, no dispersión.",
+    eq: ln_(`<i>H</i>(${PH}) = − ${sm("<i>x</i>∈<i>X</i>")} ${PH}(<i>x</i>) ln ${PH}(<i>x</i>)`),
+    text: `<p>La <b>entropía</b> mide qué tan repartida está la probabilidad. Los autores citan a Shannon (1948): es «una medida de cuánta <i>elección</i> hay en la selección de un evento». Una distribución con más entropía implica más elecciones: está <b>menos restringida</b>. Su valor va de 0 (todo en una clase) a ln 8 = 2.08 (la distribución uniforme).</p><p>Ojo: no mide qué tan separados están los valores, sino <b>qué tan equitativo es el reparto</b>. Si las 8 clases fueran especies y las barras sus abundancias relativas, esto sería exactamente el <b>índice de Shannon H′</b> de la comunidad, y e<sup>H</sup> el <b>número de Hill de orden 1</b>: cuántas especies igual de abundantes darían la misma diversidad.</p>`,
+    notes: "«Entropía (H) sensu Shannon (1948): cuántas decisiones en un evento → H↑ significa más decisiones (menos restricciones)» · «¿La máxima entropía maximiza la sobredispersión? → No. Maximiza la equitatividad»",
+    look: "Prueba «extremos»: es la más dispersa posible (máxima varianza) y, aun así, solo tiene 2 elecciones.",
+    build(host) {
+      const [c, s] = toyBox(host); const ch = toyChart(c); const st = html(s, "");
+      html(s, `<div class="slider"><label for="t2c">concentrar la probabilidad</label><input id="t2c" type="range" min="0" max="100" value="0"></div><div class="tb"><button data-p="pareja">uniforme</button><button data-p="una">todo en una clase</button><button data-p="extremos">extremos</button></div>` + legendToy([LEG.modelo]));
+      const draw = (p) => { ch.model(p); const H = Hof(p), mu = meanT(p), va = p.reduce((s2, v, k) => s2 + v * (TT[k] - mu) ** 2, 0); st.innerHTML = `<div class="tstats">Entropía H = <b>${H.toFixed(2)}</b> (máx 2.08)<br>Elecciones efectivas e<sup>H</sup> (Hill ¹D) = <b>${Math.exp(H).toFixed(1)}</b> de 8<br>Dispersión (varianza) = <b>${va.toFixed(0)}</b> °C²</div>`; };
+      $("t2c").addEventListener("input", (e) => draw(gibbs(-(+e.target.value / 100) * 12).p));
+      s.querySelectorAll("button").forEach((b) => b.addEventListener("click", () => { const k = b.dataset.p; if (k === "pareja") { $("t2c").value = 0; draw(gibbs(0).p); } if (k === "una") draw(TT.map((_, q) => (q === 0 ? 1 : 0))); if (k === "extremos") draw(TT.map((_, q) => (q === 0 || q === TK - 1 ? 0.5 : 0))); }));
+      draw(gibbs(0).p);
+    },
+  },
+  b: {
+    eq: ln_(`<i>H</i><sub>máx</sub> = ln 1600 = ${HMAX.toFixed(2)} &nbsp;&nbsp;&nbsp; <i>H</i><sub>solo presencias</sub> = ln 15 = ${Math.log(15).toFixed(2)}`),
+    text: `<p>Con 1600 píxeles, la distribución uniforme da <b>H = ln 1600 = ${HMAX.toFixed(2)}</b>: es como tener 1600 elecciones igual de probables. Si pusiéramos toda la probabilidad solo en los 15 píxeles con presencia, <b>H = ln 15 = ${Math.log(15).toFixed(2)}</b>: quedarían 15 elecciones. MaxEnt va a buscar algo entre esos dos extremos.</p>`,
+    look: "Izquierda: todos los píxeles pesan lo mismo. Derecha: el peso está solo en 15 píxeles.",
+    build(host) { const w = html(host, ""); w.className = "maps2"; const a = smallMap(w, 200, `uniforme: cada píxel 1/1600 · H = ${HMAX.toFixed(2)}`), b = smallMap(w, 200, `solo presencias: 1/15 · H = ${Math.log(15).toFixed(2)}`); paintGrid(a, cells, G, () => rampAt(VIRIDIS, 0.5)); paintGrid(b, cells, G, (c, k) => rampAt(VIRIDIS, isPres.has(k) ? 1 : 0)); },
+  },
+});
+// Paso 3
+STEPS_G.push({
+  t: "Lo que sí sabemos: la esperanza de un rasgo", sec: "§ 2.1.2 · A machine learning perspective",
+  a: {
+    q: "Si cargas más probabilidad en las clases cálidas, ¿hacia dónde se mueve la media del modelo? ¿Y la de la muestra?", qa: "La del modelo se va hacia la derecha. La de la muestra no se mueve: solo depende de dónde cayeron los puntos, no del modelo.",
+    eq: ln_(`${PI}[<i>f</i>] = ${sm("<i>x</i>∈<i>X</i>")} ${PI}(<i>x</i>) <i>f</i>(<i>x</i>)`) + ln_(`${PT}[<i>f</i>] = ${fr("1", "<i>m</i>")} ${sm("<i>i</i>=1", "<i>m</i>")} <i>f</i>(<i>x<sub>i</sub></i>)`),
+    text: `<p>Un <b>rasgo</b> (<i>feature</i>) <i>f</i> le asigna un número a cada clase. El más simple es <i>f</i>(<i>x</i>) = la temperatura de la clase. Su <b>esperanza</b> π[<i>f</i>] es el promedio de <i>f</i> pesado por la probabilidad. Gráficamente es la <b>media</b> de la distribución: el centro de masa de las barras, marcado con un triángulo bajo el eje.</p><p>No conocemos π[<i>f</i>], pero la muestra da una estimación: el promedio de <i>f</i> en los <i>m</i> puntos, <b>π̃[<i>f</i>]</b>.</p>`,
+    notes: "«Lo que sabemos de π está dado por los promedios de esos valores debajo de π» · «π̃ distribución uniforme en la muestra» · «Esa información se llama features»",
+    look: "Desplaza la distribución: su media (triángulo azul) se mueve con ella. La media de la muestra (triángulo naranja) no cambia.",
+    build(host) {
+      const [c, s] = toyBox(host); const ch = toyChart(c, { ymax: 0.6, ticks: [0, 0.2, 0.4, 0.6] }); const st = html(s, "");
+      html(s, `<div class="slider"><label for="t3c">desplazar la distribución</label><input id="t3c" type="range" min="-100" max="100" value="0"></div>` + legendToy([LEG.modelo, LEG.apoyoM, LEG.puntos, LEG.apoyoS]));
+      ch.dots(TS0); ch.fulcrum("s", sMeanT(TS0), "var(--s2)");
+      const draw = (p) => { ch.model(p); ch.fulcrum("m", meanT(p), "var(--s1)"); st.innerHTML = `<div class="tstats">Media del modelo π̂[f] = Σ p(x)·f(x) = <b>${meanT(p).toFixed(1)} °C</b><br>Media de la muestra π̃[f] = <b>${sMeanT(TS0).toFixed(1)} °C</b></div>`; };
+      $("t3c").addEventListener("input", (e) => draw(gibbs((+e.target.value / 100) * 5).p));
+      draw(gibbs(0).p);
+    },
+  },
+  b: {
+    eq: ln_(`<i>f</i>(<i>x</i>) = temperatura del píxel <i>x</i>`),
+    text: `<p>En el ejemplo, el rasgo es la temperatura de cada píxel. Si todos los píxeles pesaran igual, la media sería <b>${bgMeanT.toFixed(1)} °C</b>. En las 15 presencias es <b>${presMeanT.toFixed(1)} °C</b>. Esa diferencia es la información que MaxEnt va a usar.</p>`,
+    look: "Barras grises: todos los píxeles. Barras naranja: las presencias. Cada triángulo marca la media de su histograma.",
+    build(host) { const hc = histChart(host); hc.fulcrum("bg", bgMeanT, "var(--neutral)"); hc.fulcrum("pr", presMeanT, "var(--s2)"); html(host, legendToy([["var(--neutral)", "todos los píxeles (fondo)"], ["var(--s2)", "presencias"], ["var(--neutral)", "media del fondo", "tri"], ["var(--s2)", "media de las presencias", "tri"]])); },
+  },
+});
+// Paso 4
+const T4mu = sMeanT(TS0), T4lam = lamForMean(T4mu);
+const twoPoint = (a, b, mu) => { const w = Math.min(1, Math.max(0, (mu - TT[a]) / (TT[b] - TT[a]))); return TT.map((_, k) => (k === a ? 1 - w : 0) + (k === b ? w : 0)); };
+const T4cand = (() => {
+  const lo = TT.findIndex((t, k) => t <= T4mu && TT[k + 1] >= T4mu);
+  const half = twoPoint(0, TK - 1, 2 * T4mu - 17);
+  return [
+    [TT.includes(T4mu) ? "una sola clase" : "dos clases vecinas", twoPoint(lo, lo + 1, T4mu)],
+    ["dos extremos", twoPoint(0, TK - 1, T4mu)],
+    ["una mezcla cualquiera", TT.map((_, k) => 0.5 / TK + 0.5 * half[k])],
+    ["máxima entropía", gibbs(T4lam).p],
+  ];
+})();
+STEPS_G.push({
+  t: "El principio: la distribución más uniforme que respeta lo que sabemos", sec: "§ 2.1.2 · ecuación (1)",
+  a: {
+    q: "Las cuatro candidatas tienen media 14 °C. ¿Cuál crees que tiene más entropía, y por qué?", qa: "La de máxima entropía (H = 1.85): reparte probabilidad en las 8 clases y solo se inclina hacia el frío lo necesario para que la media dé 14 °C. Las demás concentran la probabilidad en pocas clases sin que nada las obligue.",
+    eq: ln_(`${PH}[<i>f<sub>j</sub></i>] = ${PT}[<i>f<sub>j</sub></i>] &nbsp;&nbsp; para cada rasgo <i>f<sub>j</sub></i>`, 1),
+    text: `<p>Ahora juntamos los pasos 2 y 3. Exigimos que la media del modelo sea <b>exactamente</b> la de la muestra: es la ecuación (1). Hay infinitas distribuciones que lo cumplen. El principio de máxima entropía elige la que lo cumple <b>con el reparto más uniforme</b>, la que solo se aleja de la uniforme lo necesario.</p><p>Los autores citan a Jaynes (1990): esa distribución «concuerda con todo lo que se sabe, pero evita cuidadosamente asumir cualquier cosa que no se sabe».</p>`,
+    notes: "«Genera la distribución de probabilidad usando de “molde” las restricciones, maximizando las probabilidades de forma equitativa» · «No hay que usar restricciones desconocidas en π»",
+    look: "Las cuatro candidatas tienen la misma media, pero solo una tiene la mayor entropía.",
+    build(host) {
+      const [c, s] = toyBox(host); const ch = toyChart(c); ch.dots(TS0); ch.fulcrum("s", T4mu, "var(--s2)");
+      const tb = html(s, `<div class="tb">${T4cand.map(([n], i) => `<button data-i="${i}">${n}</button>`).join("")}</div>`); const st = html(s, ""); html(s, legendToy([LEG.modelo, LEG.apoyoM, LEG.apoyoS]));
+      const draw = (i) => { ch.model(T4cand[i][1]); ch.fulcrum("m", meanT(T4cand[i][1]), "var(--s1)"); tb.querySelectorAll("button").forEach((b, q) => b.classList.toggle("on", q === i)); st.innerHTML = `<div class="tstats">${T4cand.map(([n, p], q) => `${q === i ? "<b>" : ""}${n}: H = ${Hof(p).toFixed(2)} · media ${meanT(p).toFixed(1)} °C${q === i ? "</b>" : ""}`).join("<br>")}</div>`; };
+      tb.querySelectorAll("button").forEach((b) => b.addEventListener("click", () => draw(+b.dataset.i)));
+      draw(0);
+    },
+  },
+  b: {
+    eq: ln_(`${PH}[<i>T</i>] = ${PT}[<i>T</i>] = ${presMeanT.toFixed(1)} °C`),
+    text: `<p>En el ejemplo, con el rasgo <i>f</i> = <i>T</i>: el modelo (línea azul) es la distribución de máxima entropía sobre los 1600 píxeles cuya media es ${presMeanT.toFixed(1)} °C, igual que las presencias. Con un solo rasgo solo fijamos el promedio, así que el modelo es el fondo (gris) multiplicado por una <b>rampa exponencial</b> <i>e</i><sup>λ<i>T</i></sup>, que lo inclina hacia las temperaturas de las presencias (H = ${M1.H.toFixed(2)}).</p><p>Marca «agregar <i>T</i>²»: ahora también se fija la dispersión, y el fondo queda multiplicado por una <b>campana</b> (H = ${M2.H.toFixed(2)}). Cada rasgo nuevo es una restricción más: la distribución se aleja un poco más de la uniforme y la entropía baja.</p>`,
+    look: "El triángulo azul hueco (media del modelo) cae justo sobre el naranja (media de las presencias). Marca y desmarca T² para ver cómo cambia la forma.",
+    build(host) { const hc = histChart(host); hc.fulcrum("pr", presMeanT, "var(--s2)"); hc.fulcrum("m", null, "var(--s1)"); html(host, `<label class="chk"><input type="checkbox" id="c4sq"> agregar T² (fijar también la dispersión)</label>` + legendToy([["var(--neutral)", "fondo"], ["var(--s2)", "presencias"], ["var(--s1)", "modelo de máxima entropía", "line"]])); const draw = () => { const M = $("c4sq").checked ? M2 : M1; hc.model(M.p); hc.fulcrum("m", meanTof(M.p), "var(--s1)"); }; $("c4sq").addEventListener("change", draw); draw(); },
+  },
+});
+// Paso 5
+const T5emp = TS0.reduce((s, k) => s + fz(TT[k]), 0) / TS0.length;
+const T5loss = (l) => Math.log(gibbs(l).Z) - l * T5emp;
+const T5xs = Array.from({ length: 81 }, (_, i) => -5 + (i * 10) / 80);
+const c5lamStar = M1.lam[0];
+const c5loss = (l) => { let top = -Infinity; for (let k = 0; k < N; k++) top = Math.max(top, l * F[k][0]); let Z = 0; for (let k = 0; k < N; k++) Z += Math.exp(l * F[k][0] - top); return Math.log(Z) + top - l * emp[0]; };
+const c5lo = Math.min(0, c5lamStar) - 3, c5hi = Math.max(0, c5lamStar) + 3;
+const c5xs = Array.from({ length: 81 }, (_, i) => c5lo + (i * (c5hi - c5lo)) / 80);
+STEPS_G.push({
+  t: "Dualidad convexa: la forma de Gibbs y la verosimilitud", sec: "§ 2.1.2 · ecuaciones (2) y (3)",
+  a: {
+    q: "Con λ = 0 la distribución es uniforme (media 17 °C). Para acercar la media a la de la muestra (14 °C), ¿λ debe ser positivo o negativo?", qa: "Negativo. La muestra está del lado frío, y un λ negativo inclina la exponencial hacia las clases frías. El mínimo de la log loss queda justo en el λ negativo donde las dos medias coinciden.",
+    eq: ln_(`<i>q<sub>λ</sub></i>(<i>x</i>) = ${fr("<i>e</i><sup><i>λ</i>·<i>f</i>(<i>x</i>)</sup>", "<i>Z<sub>λ</sub></i>")}`, 2) + ln_(`${PT}[− ln <i>q<sub>λ</sub></i>] = ln <i>Z<sub>λ</sub></i> − ${fr("1", "<i>m</i>")} ${sm("<i>i</i>=1", "<i>m</i>")} <i>λ</i>·<i>f</i>(<i>x<sub>i</sub></i>)`, 3),
+    text: `<p>¿Qué forma tiene la distribución ganadora del paso 4? La <b>dualidad convexa</b> responde que siempre es una <b>distribución de Gibbs</b> (2): una exponencial del rasgo multiplicado por un <b>peso λ</b>, dividida entre <i>Z<sub>λ</sub></i> para que sume 1. Con λ = 0 es la uniforme; un λ positivo o negativo la desplaza hacia un lado o hacia el otro.</p><p>La segunda lectura es que, de todas las Gibbs, la ganadora es la que hace <b>más probable la muestra</b> (máxima verosimilitud): la que minimiza la <i>log loss</i> (3). Maximizar la entropía con la restricción y minimizar la log loss son el mismo problema visto desde dos lados.</p>`,
+    notes: "«Dualidad convexa: solución única; π̂ distribución de Gibbs que tiene máxima verosimilitud» · «Max. likelihood → minimiza neg. log likelihood (3)»",
+    look: "Mueve λ hasta el fondo de la curva: justo ahí las dos medias coinciden, y es la misma distribución de máxima entropía del paso 4.",
+    build(host) {
+      const [c, s] = toyBox(host); const ch = toyChart(c, { ymax: 0.6, ticks: [0, 0.2, 0.4, 0.6] }); ch.dots(TS0); ch.fulcrum("s", T4mu, "var(--s2)");
+      const cc = document.createElement("div"); c.appendChild(cc);
+      const cv = curveChart(cc, { xs: T5xs, ys: T5xs.map(T5loss), x0: -5, x1: 5, y0v: Math.floor(Math.min(...T5xs.map(T5loss)) * 2) / 2, y1v: Math.ceil(Math.max(...T5xs.map(T5loss)) * 2) / 2, xlabel: "peso λ", ylabel: "log loss" });
+      cv.mark(T4lam, T5loss(T4lam), "mínimo");
+      const st = html(s, ""); html(s, `<div class="slider"><label for="t5l">λ</label><input id="t5l" type="range" min="-500" max="500" value="0"></div><div class="tb"><button id="t5min">ir al mínimo</button></div>` + legendToy([LEG.modelo, LEG.apoyoM, LEG.apoyoS]));
+      const draw = (l) => { const g = gibbs(l); ch.model(g.p); ch.fulcrum("m", meanT(g.p), "var(--s1)"); cv.set(l, T5loss(l)); st.innerHTML = `<div class="tstats">λ = <b>${f2(l)}</b> · Z<sub>λ</sub> = <b>${g.Z.toFixed(2)}</b><br>log loss = <b>${T5loss(l).toFixed(3)}</b><br>media del modelo ${meanT(g.p).toFixed(1)} °C · de la muestra ${T4mu.toFixed(1)} °C</div>`; };
+      $("t5l").addEventListener("input", (e) => draw(+e.target.value / 100));
+      $("t5min").addEventListener("click", () => { $("t5l").value = Math.round(T4lam * 100); draw(T4lam); });
+      draw(0);
+    },
+  },
+  b: {
+    eq: ln_(`min<sub><i>λ</i></sub> &nbsp; ln <i>Z<sub>λ</sub></i> − ${fr("1", "15")} ${sm("<i>i</i>=1", "15")} <i>λ</i>·<i>T</i>(<i>x<sub>i</sub></i>)`),
+    text: `<p>En el ejemplo, con <i>f</i> = <i>T</i>, reescalada de 0 (el píxel más frío) a 1 (el más cálido). Así, λ tiene una lectura directa: el píxel más cálido pesa <i>e</i><sup>λ</sup> veces lo que el más frío. Arriba, el histograma del modelo se mueve con λ; abajo, la curva es la log loss de las 15 presencias para cada λ. Su mínimo está en <b>λ = ${f2(c5lamStar)}</b> y da log loss = <b>${M1.ll.toFixed(2)}</b>. Es exactamente la rampa del paso 4. Como ahí se cumple (1), la log loss es igual a la entropía del modelo: ${M1.ll.toFixed(2)} = ${M1.H.toFixed(2)}.</p>`,
+    look: "Mueve λ y mira cómo la media del modelo se acerca a la de las presencias justo en el fondo de la curva.",
+    build(host) {
+      const hc = histChart(host); hc.fulcrum("pr", presMeanT, "var(--s2)"); hc.fulcrum("m", null, "var(--s1)");
+      const cc = html(host, ""); cc.className = "casewrap";
+      const ys = c5xs.map(c5loss), ymin = Math.min(...ys), ymaxv = Math.max(...ys);
+      const cv = curveChart(cc, { W: 480, H: 180, xs: c5xs, ys, x0: c5lo, x1: c5hi, y0v: Math.floor(ymin * 10) / 10, y1v: Math.ceil(ymaxv * 10) / 10, xlabel: "peso λ del rasgo T", ylabel: "log loss" });
+      cv.mark(c5lamStar, c5loss(c5lamStar), "mínimo");
+      const st = html(host, ""); html(host, `<div class="slider" style="max-width:480px"><label for="c5l">λ</label><input id="c5l" type="range" min="0" max="1000" value="${Math.round((-c5lo / (c5hi - c5lo)) * 1000)}"></div>`);
+      const draw = (l) => { const lam = new Array(D).fill(0); lam[0] = l; const d = dist(lam); hc.model(d.p); hc.fulcrum("m", meanTof(d.p), "var(--s1)"); cv.set(l, c5loss(l)); st.innerHTML = `<div class="tstats">λ = <b>${f2(l)}</b> (el más cálido pesa ×${Math.exp(l).toFixed(2)}) · log loss = <b>${c5loss(l).toFixed(3)}</b> · media del modelo <b>${meanTof(d.p).toFixed(1)} °C</b> (presencias ${presMeanT.toFixed(1)} °C)</div>`; };
+      $("c5l").addEventListener("input", (e) => draw(c5lo + (+e.target.value / 1000) * (c5hi - c5lo)));
+      draw(0);
+      html(host, legendToy([["var(--neutral)", "fondo"], ["var(--s2)", "presencias"], ["var(--s1)", "modelo con este λ", "line"]]));
+    },
+  },
+});
+// Paso 6
+STEPS_G.push({
+  t: "El problema: copiar la muestra (sobreajuste)", sec: "§ 2.1.2 · «Maxent can be prone to overfitting»",
+  a: {
+    q: "Si una clase no tiene ningún punto en la muestra, ¿qué probabilidad le da el modelo? ¿Qué pasa si después aparece un punto justo ahí?", qa: "Le da 0. Si luego aparece un punto en esa clase, su sorpresa es −ln 0 = ∞, y la log loss con datos nuevos se vuelve infinita: el modelo apostó todo a que eso no podía pasar.",
+    eq: ln_(`${PT}[<i>f<sub>j</sub></i>] ≈ ${PI}[<i>f<sub>j</sub></i>] &nbsp;&nbsp; (se parecen, no son iguales)`),
+    text: `<p>Los autores advierten que, así como está, Maxent puede <b>sobreajustarse</b>: el promedio de una muestra pequeña no es el verdadero, solo se le parece. Con muchos rasgos, el modelo termina copiando la muestra.</p><p>Caso extremo: <b>8 rasgos, uno por clase</b> («¿el punto cayó en la clase k?»). El promedio de cada uno es la fracción de la muestra en esa clase, así que la ecuación (1) obliga al modelo a ser <b>idéntico a la muestra</b>. Las clases sin puntos quedan con probabilidad 0.</p>`,
+    notes: "«Para relajar las medias de las features para aproximar a valores reales (dado que no sabemos las verdaderas medias)»",
+    look: "Compara la línea punteada (la π verdadera) con las barras: el modelo le apuesta 0 a clases donde la especie sí puede estar.",
+    build(host) {
+      const [c, s] = toyBox(host); const ch = toyChart(c, { ymax: 0.6, ticks: [0, 0.2, 0.4, 0.6] }); let ks = TS0.slice(); const st = html(s, "");
+      html(s, `<div class="tb"><button id="t6new">otra muestra de 6 puntos</button></div>` + legendToy([LEG.muestra, LEG.modelo, LEG.verdad]));
+      const draw = () => { const e = empOf(ks); ch.truth(piT); ch.sample(e, "izq"); ch.model(e, "der"); ch.dots(ks); const trn = -e.reduce((a, v) => a + (v > 0 ? v * Math.log(v) : 0), 0); st.innerHTML = `<div class="tstats">log loss con la muestra: <b>${trn.toFixed(2)}</b><br>log loss con datos nuevos: <b>${fmtCE(CE(e))}</b><br>distribución uniforme con datos nuevos: ${fmtCE(CE(gibbs(0).p))}</div>`; };
+      $("t6new").addEventListener("click", () => { ks = sampleToy(6, toyRng); draw(); });
+      draw();
+    },
+  },
+  b: {
+    eq: ln_(`20 rasgos, 15 presencias, &nbsp; <i>β</i> = 0`),
+    text: `<p>En el ejemplo pasa lo mismo con los <b>20 rasgos</b> (lineal, cuadrático y bisagras de T y de P) y solo 15 presencias. El modelo se ajusta muy bien a las presencias (ganancia <b>${f2(E0.tr)}</b>), pero con 200 presencias nuevas la ganancia es <b>${f2(E0.te)}</b>: peor que un mapa uniforme. Además usa <b>${E0.actP} rasgos de precipitación</b>, aunque a la especie no le importa la lluvia.</p>`,
+    look: "Mapa: manchas pegadas a las presencias. Curva: la respuesta a la precipitación tiene picos sin sentido biológico (debería ser plana).",
+    build(host) {
+      const w = html(host, ""); w.className = "maps2";
+      const cv = smallMap(w, 240, "Probabilidad relativa con β = 0 (máx = 1)"); const p6 = dist(E0.lam).p, p6max = Math.max(...p6); paintGrid(cv, cells, G, (c, k) => rampAt(VIRIDIS, p6[k] / p6max)); dotsOnGrid(cv, cells, G, pres, css("--s2"), 3.5);
+      const d = html(w, '<p class="cap">Respuesta a la precipitación</p><svg id="c6resp" viewBox="0 0 320 130"></svg>');
+      const R = respChart("c6resp", pl, ph, (v) => Math.round(v / 100) * 100, "precipitación (mm)");
+      R.truth.setAttribute("d", `M${R.x(pl)},${R.y(1)}L${R.x(ph)},${R.y(1)}`); R.path.setAttribute("d", respPath(R, E0.lam, "P", pl, ph));
+      html(d, legendToy([["var(--s1)", "modelo", "line"], ["transparent", "verdadera (plana)", "dash"]]));
+    },
+  },
+});
+// Paso 7
+const T7emp = empOf(TS0);
+function l1max8(pt, beta, iters = 2500) { let x = new Array(TK).fill(0), y = x.slice(), t = 1; const sm8 = (l) => { const m = Math.max(...l), w = l.map((v) => Math.exp(v - m)), z = w.reduce((a, b) => a + b, 0); return w.map((v) => v / z); }; for (let it = 0; it < iters; it++) { const q = sm8(y), xn = y.map((v, k) => { const z = v - (q[k] - pt[k]); return Math.sign(z) * Math.max(0, Math.abs(z) - beta); }); const tn = (1 + Math.sqrt(1 + 4 * t * t)) / 2; y = xn.map((v, k) => v + ((t - 1) / tn) * (v - x[k])); x = xn; t = tn; } return { q: sm8(x), lam: x }; }
+const T7bs = Array.from({ length: 41 }, (_, i) => i * 0.01);
+const T7sol = T7bs.map((b) => (b === 0 ? { q: T7emp.slice(), lam: T7emp.map((v) => (v > 0 ? Math.log(v) : -Infinity)) } : l1max8(T7emp, b))); // β = 0: la solución exacta es la muestra misma
+const T7ce = T7sol.map((r) => CE(r.q));
+const T7best = T7ce.reduce((bi, v, i) => (v < T7ce[bi] ? i : bi), 0);
+const C7rows = [0, 5, 10, 15];
+STEPS_G.push({
+  t: "Relajar la restricción: regularización ℓ₁", sec: "§ 2.1.2 · ecuaciones (4) y (5)",
+  a: {
+    q: "¿Qué le pasa al modelo si β es enorme?", qa: "Todas las bandas terminan conteniendo a la distribución uniforme, así que el modelo vuelve a ser uniforme (paso 2): ya no le cree nada a la muestra. Por eso hay un β intermedio que funciona mejor.",
+    eq: ln_(`| ${PH}[<i>f<sub>j</sub></i>] − ${PT}[<i>f<sub>j</sub></i>] | ≤ <i>β<sub>j</sub></i>`, 4) + ln_(`${PT}[− ln <i>q<sub>λ</sub></i>] + ${sm("<i>j</i>")} <i>β<sub>j</sub></i> |<i>λ<sub>j</sub></i>|`, 5),
+    text: `<p>La salida, siguiendo a Dudík et al. (2004), es <b>relajar</b> la ecuación (1): el modelo ya no tiene que igualar a la muestra, solo quedar <b>dentro de una banda de ±β</b> (4). Con los 8 rasgos por clase, cada barra azul solo tiene que caer dentro de su banda naranja, y dentro de ese margen se elige otra vez la distribución más uniforme.</p><p>Del otro lado de la dualidad, ahora se minimiza la log loss <b>más una penalización</b> por los pesos grandes (5). La ℓ₁ deja muchos pesos exactamente en cero (en GLM/GAM se llama <b>lasso</b>): menos parámetros, menos sobreajuste.</p>`,
+    notes: "«Se reemplaza f_j por β_j (constantes)» · «Forma ℓ₁ regularizada porque cambia la dual characterization» · «Así se evita el sobreajuste porque se obtienen menos parámetros. ℓ₁ “lasso” en GLM–GAM»",
+    look: "Con β = 0 vuelves al paso 6. Con β grande, la distribución queda uniforme (paso 2). El mejor punto está en medio.",
+    build(host) {
+      const [c, s] = toyBox(host); const ch = toyChart(c, { ymax: 0.6, ticks: [0, 0.2, 0.4, 0.6] }); ch.dots(TS0); ch.truth(piT);
+      const cc = document.createElement("div"); c.appendChild(cc);
+      const fin = T7ce.map((v) => Math.min(v, 4));
+      const cv = curveChart(cc, { xs: T7bs, ys: fin, x0: 0, x1: 0.4, y0v: 1, y1v: 4, xlabel: "β", ylabel: "log loss con datos nuevos", color: "var(--s3)" });
+      cv.mark(T7bs[T7best], T7ce[T7best], "mejor β");
+      const st = html(s, ""); html(s, `<div class="slider"><label for="t7b">β</label><input id="t7b" type="range" min="0" max="40" value="0"></div>` + legendToy([["var(--s2)", "banda ±β alrededor de la muestra"], LEG.modelo, LEG.verdad]));
+      const draw = (i) => { const r = T7sol[i], b = T7bs[i]; ch.bands(T7emp.map((v) => v - b), T7emp.map((v) => v + b)); ch.model(r.q); cv.set(b, Math.min(T7ce[i], 4)); st.innerHTML = `<div class="tstats">β = <b>${b.toFixed(2)}</b><br>pesos λ distintos de 0: <b>${r.lam.filter((v) => Math.abs(v) > 1e-6).length}</b> de 8<br>entropía H = <b>${Hof(r.q).toFixed(2)}</b> (máx 2.08)<br>log loss con datos nuevos: <b>${fmtCE(T7ce[i])}</b></div>`; };
+      $("t7b").addEventListener("input", (e) => draw(+e.target.value));
+      draw(0);
+    },
+  },
+  b: {
+    eq: ln_(`| ${PH}[<i>f<sub>j</sub></i>] − ${PT}[<i>f<sub>j</sub></i>] | ≤ <i>β</i> · ${fr("<i>s<sub>j</sub></i>", "√<i>m</i>")}`),
+    text: `<p>En el ejemplo, con los 20 rasgos reales, cada banda mide β × (desviación estándar del rasgo en las presencias) / √15. Aquí van 4 de los 20. Mueve β: con <b>β ≈ ${bLabel(EP.b)}</b> quedan <b>${EP.act} rasgos activos</b> y la ganancia con datos nuevos llega a su máximo, <b>${f2(EP.te)}</b>.</p><p>Cuando quieras ver todo junto (los 20 rasgos, los mapas y las curvas), abre el explorador.</p>`,
+    look: "Si el punto azul toca el borde de su banda, el rasgo está activo (λ ≠ 0). Si queda adentro, λ = 0.",
+    build(host) {
+      const W = 440, top = 30, rh = 34, H = top + rh * C7rows.length + 10, x0 = 110, x1 = 300, lzc = 375;
+      const svg = el("svg", { viewBox: `0 0 ${W} ${H}`, class: "casesvg", style: "max-width:560px" }, host);
+      const vx = (v) => x0 + Math.min(1, Math.max(0, v)) * (x1 - x0), lx = (v) => lzc + (Math.max(-30, Math.min(30, v)) / 30) * 55;
+      el("text", { x: x0, y: 12, class: "hd" }, svg).textContent = "promedio del rasgo (0–1)"; el("text", { x: lzc - 55, y: 12, class: "hd" }, svg).textContent = "peso λ";
+      [0, 0.5, 1].forEach((t) => { el("text", { x: vx(t), y: 25, "text-anchor": "middle" }, svg).textContent = t; el("line", { x1: vx(t), x2: vx(t), y1: top - 2, y2: H - 6, class: t ? "gridline" : "axis" }, svg); });
+      el("line", { x1: lzc, x2: lzc, y1: top - 2, y2: H - 6, class: "axis" }, svg);
+      const R = C7rows.map((j, r) => { const y = top + r * rh + rh / 2; el("text", { x: 4, y: y + 4, class: "lab" }, svg).textContent = FEAT[j].nm; const band = el("rect", { y: y - 8, height: 16, rx: 3, fill: "var(--s2)", opacity: 0.28 }, svg); el("circle", { cx: vx(emp[j]), cy: y, r: 5.5, fill: "var(--s2)" }, svg); const md = el("circle", { cy: y, r: 5.5, fill: "var(--s1)", stroke: "var(--surface-1)", "stroke-width": 1.5 }, svg); const bar = el("rect", { y: y - 6, height: 12, rx: 2, fill: "var(--s1)" }, svg); return { j, band, md, bar }; });
+      const st = html(host, ""); html(host, `<div class="slider" style="max-width:520px"><label for="c7b">β</label><input id="c7b" type="range" min="0" max="${STEPS}" value="${PEAK}"></div>` + legendToy([["var(--s2)", "presencias"], ["var(--s2)", "banda ±β"], ["var(--s1)", "modelo"]]));
+      const draw = (q) => { const e = PATH[q]; R.forEach(({ j, band, md, bar }) => { const a = vx(emp[j] - e.beta[j]), b = vx(emp[j] + e.beta[j]); band.setAttribute("x", a); band.setAttribute("width", Math.max(0, b - a)); md.setAttribute("cx", vx(e.m[j])); const L = e.lam[j]; bar.setAttribute("x", Math.min(lx(0), lx(L))); bar.setAttribute("width", Math.abs(lx(L) - lx(0))); }); st.innerHTML = `<div class="tstats">β = <b>${bLabel(e.b)}</b> · rasgos activos <b>${e.act} / 20</b> (${e.actP} de P) · ganancia con datos nuevos <b>${f2(e.te)}</b></div>`; };
+      $("c7b").addEventListener("input", (e) => draw(+e.target.value));
+      draw(PEAK);
+    },
+  },
+});
+
+// ---------- Navegación ----------
+const ORDER = []; STEPS_G.forEach((_, n) => ORDER.push([n, "a"], [n, "b"]));
+const stage = $("stage"), views = {};
+STEPS_G.forEach((g, n) => ["a", "b"].forEach((ph) => { const d = document.createElement("div"); d.className = "stagev"; d.style.display = "none"; stage.appendChild(d); g[ph].build(d); views[n + ph] = d; }));
+const stepsEl = $("steps");
+const chips = STEPS_G.map((g, n) => { const b = document.createElement("button"); b.textContent = `${n + 1} · ${g.t.split(":")[0]}`; b.addEventListener("click", () => go(ORDER.findIndex(([q, ph]) => q === n && ph === "a"))); stepsEl.appendChild(b); return b; });
+let chipEx = null, pos = 0;
+function go(i) {
+  pos = Math.max(0, Math.min(ORDER.length - 1, i));
+  const [n, ph] = ORDER[pos], g = STEPS_G[n], P = g[ph];
+  chips.forEach((b, q) => b.classList.toggle("on", q === n));
+  $("ph-a").classList.toggle("on", ph === "a"); $("ph-b").classList.toggle("on", ph === "b");
+  $("g-h").textContent = `Paso ${n + 1} · ${g.t}`;
+  $("g-sec").textContent = `Phillips, Anderson y Schapire (2006), ${g.sec}`;
+  $("g-eq").innerHTML = P.eq; $("g-text").innerHTML = P.text;
+  $("g-notes").style.display = P.notes ? "" : "none";
+  if (P.notes) $("g-notes").innerHTML = `<span class="k">Tus apuntes</span>${P.notes}`;
+  $("g-look").textContent = "Mira → " + P.look;
+  $("g-q").style.display = P.q ? "" : "none";
+  if (P.q) { $("g-qt").textContent = P.q; $("g-qa").textContent = P.qa; $("g-qa").style.display = "none"; $("g-qb").style.display = ""; }
+  Object.entries(views).forEach(([k, d]) => (d.style.display = k === n + ph ? "" : "none"));
+  $("g-prev").disabled = pos === 0;
+  $("g-next").textContent = pos === ORDER.length - 1 ? "Abrir el explorador ▶" : ph === "a" ? "Ver en el ejemplo ▶" : "Siguiente paso ▶";
+}
+function openExplorer() {
+  $("explorer").style.display = "";
+  if (!chipEx) { chipEx = document.createElement("button"); chipEx.textContent = "Explorador"; chipEx.addEventListener("click", () => $("explorer").scrollIntoView({ behavior: "smooth" })); stepsEl.appendChild(chipEx); }
+  render();
+}
+$("g-qb").addEventListener("click", () => { $("g-qa").style.display = ""; $("g-qb").style.display = "none"; });
+$("g-prev").addEventListener("click", () => go(pos - 1));
+$("g-next").addEventListener("click", () => { if (pos === ORDER.length - 1) { openExplorer(); $("explorer").scrollIntoView({ behavior: "smooth" }); } else go(pos + 1); });
+const pasoHash = new URLSearchParams(location.hash.slice(1)).get("paso");
+if (pasoHash) { const m = pasoHash.match(/^(\d)([ab]?)$/); go(ORDER.findIndex(([q, ph]) => q === +m[1] - 1 && ph === (m[2] || "a"))); }
+else go(0);
+if (fromHash !== null && fromHash !== "x" && !pasoHash) { go(ORDER.length - 1); openExplorer(); }
+
+// ===== 7. Modo película (#pelicula): guion determinista en función del tiempo, para grabar un video =====
+const PELI = (() => {
+  const set = (id, v) => { const e = $(id); if (!e) return; e.value = v; e.dispatchEvent(new Event("input")); };
+  const click = (sel) => { const e = typeof sel === "string" ? document.querySelector(sel) : sel; if (e) e.click(); };
+  const lerp = (a, b, u) => a + (b - a) * Math.min(1, Math.max(0, u));
+  const ease = (u) => (u <= 0 ? 0 : u >= 1 ? 1 : u < 0.5 ? 2 * u * u : 1 - (-2 * u + 2) ** 2 / 2);
+  const seg = (u, a, b) => ease((u - a) / (b - a));
+  const reveal = (u, at = 0.22) => { if (u >= at) click("#g-qb"); };
+  const P = (n, ph) => ORDER.findIndex(([q, f]) => q === n && f === ph);
+  const t5 = (l) => Math.round(l * 100), c5 = (l) => Math.round(((l - c5lo) / (c5hi - c5lo)) * 1000);
+  return [
+    { pos: P(0, "a"), d: 8, act(u, once) { reveal(u, 0.2); if (u > 0.45) once("m1", () => click("#t1new")); if (u > 0.6) once("m2", () => click("#t1new")); if (u > 0.78) once("spy", () => { $("t1spy").checked = true; $("t1spy").dispatchEvent(new Event("change")); }); } },
+    { pos: P(0, "b"), d: 5, act() {} },
+    { pos: P(1, "a"), d: 10, act(u) { reveal(u, 0.18); if (u < 0.62) set("t2c", Math.round(lerp(0, 100, seg(u, 0.3, 0.58)))); else if (u < 0.76) click('#stage [data-p="una"]'); else if (u < 0.9) click('#stage [data-p="extremos"]'); else click('#stage [data-p="pareja"]'); } },
+    { pos: P(1, "b"), d: 5, act() {} },
+    { pos: P(2, "a"), d: 8, act(u) { reveal(u, 0.2); set("t3c", Math.round(100 * Math.sin(2 * Math.PI * seg(u, 0.32, 0.95)))); } },
+    { pos: P(2, "b"), d: 5, act() {} },
+    { pos: P(3, "a"), d: 10, act(u) { reveal(u, 0.18); const i = u < 0.38 ? 0 : u < 0.54 ? 1 : u < 0.7 ? 2 : 3; click(`#stage .stagev:not([style*="none"]) .tb button[data-i="${i}"]`); } },
+    { pos: P(3, "b"), d: 7, act(u) { const on = u > 0.5; if ($("c4sq").checked !== on) { $("c4sq").checked = on; $("c4sq").dispatchEvent(new Event("change")); } } },
+    { pos: P(4, "a"), d: 10, act(u) { reveal(u, 0.18); const l = u < 0.55 ? lerp(0, -4.5, seg(u, 0.3, 0.55)) : u < 0.78 ? lerp(-4.5, 3, seg(u, 0.55, 0.78)) : lerp(3, T4lam, seg(u, 0.78, 0.92)); set("t5l", t5(l)); } },
+    { pos: P(4, "b"), d: 8, act(u) { const l = u < 0.4 ? lerp(0, c5lo, seg(u, 0.15, 0.4)) : u < 0.7 ? lerp(c5lo, c5hi, seg(u, 0.4, 0.7)) : lerp(c5hi, c5lamStar, seg(u, 0.7, 0.9)); set("c5l", c5(l)); } },
+    { pos: P(5, "a"), d: 9, act(u, once) { reveal(u, 0.2); if (u > 0.55) once("n1", () => click("#t6new")); if (u > 0.75) once("n2", () => click("#t6new")); } },
+    { pos: P(5, "b"), d: 6, act() {} },
+    { pos: P(6, "a"), d: 10, act(u) { reveal(u, 0.18); const b = u < 0.8 ? lerp(0, 40, seg(u, 0.3, 0.8)) : lerp(40, T7best, seg(u, 0.8, 0.93)); set("t7b", Math.round(b)); } },
+    { pos: P(6, "b"), d: 8, act(u) { const q = u < 0.55 ? lerp(0, STEPS, seg(u, 0.1, 0.55)) : lerp(STEPS, PEAK, seg(u, 0.6, 0.85)); set("c7b", Math.round(q)); } },
+    { pos: -1, d: 12, act(u) { cancelAnimationFrame(anim); const s2 = u < 0.6 ? lerp(0, STEPS, seg(u, 0.1, 0.6)) : lerp(STEPS, PEAK, seg(u, 0.65, 0.9)); state.s = Math.round(s2); render(); } },
+  ];
+})();
+let peliIdx = -2, peliOnce = new Set();
+window.peliDur = PELI.reduce((a, sc) => a + sc.d, 0);
+window.peli = (t) => {
+  let acc = 0, i = 0; while (i < PELI.length - 1 && t >= acc + PELI[i].d) { acc += PELI[i].d; i++; }
+  const sc = PELI[i], u = Math.min(1, (t - acc) / sc.d);
+  if (i !== peliIdx) {
+    peliIdx = i; peliOnce = new Set();
+    if (sc.pos >= 0) { $("explorer").style.display = "none"; go(sc.pos); window.scrollTo(0, 0); }
+    else { openExplorer(); state.s = 0; render(); $("explorer").scrollIntoView(); }
+  }
+  sc.act(u, (k, f) => { if (!peliOnce.has(k)) { peliOnce.add(k); f(); } });
+  return true;
+};
+if (location.hash.includes("pelicula")) document.documentElement.classList.add("peli");
+</script>
+</body>
+</html>
