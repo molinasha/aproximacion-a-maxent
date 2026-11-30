@@ -2,6 +2,8 @@
 
 Material didáctico para entender **cómo funciona MaxEnt** y, en particular, la **regularización ℓ₁**: cuánto debe "creerle" el modelo a una muestra pequeña de presencias. Sigue la sección 2.1 de Phillips, Anderson y Schapire (2006) y la cuenta paso a paso, primero con una distribución de juguete y después con un ejemplo (15 presencias en 1600 píxeles).
 
+📖 **[Guía rápida en línea](https://molinasha.github.io/aproximacion-a-maxent/)**: todo en una página, con el explicador y el video incrustados.
+
 Hay dos formatos con los mismos números, el mismo modelo y la misma semilla:
 
 | Pieza | Qué es | Dónde |

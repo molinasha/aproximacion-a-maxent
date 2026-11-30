@@ -1,0 +1,610 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Aproximación a MaxEnt</title>
+<meta name="description" content="Guía de estudio sobre el principio de máxima entropía y la regularización ℓ₁ en MaxEnt (Phillips, Anderson y Schapire 2006, §2.1).">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500;9..144,600&family=IBM+Plex+Sans:ital,wght@0,400;0,500;0,600;1,400&family=IBM+Plex+Mono:wght@400;500&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.css">
+<style>
+:root {
+  color-scheme: dark;
+  --bg: #0d0614;
+  --bg-2: #120919;
+  --panel: #1a1027;
+  --line: #2e2140;
+  --text: #ece6f5;
+  --soft: #b9aecd;
+  --muted: #8a7ea0;
+  --v-deep: #440154;
+  --v-teal: #26828e;
+  --v-green: #35b779;
+  --v-lime: #b5de2b;
+  --v-yellow: #fde725;
+  --train: #fde725;
+  --test: #35b779;
+  --serif: "Fraunces", Georgia, serif;
+  --sans: "IBM Plex Sans", system-ui, sans-serif;
+  --mono: "IBM Plex Mono", ui-monospace, monospace;
+  --side: 270px;
+}
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; scroll-padding-top: 24px; }
+body { margin: 0; background: var(--bg); color: var(--text); font: 16.5px/1.7 var(--sans); -webkit-font-smoothing: antialiased; }
+a { color: var(--v-lime); text-underline-offset: 3px; }
+a:hover { color: var(--v-yellow); }
+b, strong { font-weight: 600; }
+
+/* ---------- índice lateral ---------- */
+.toc {
+  position: fixed; inset: 0 auto 0 0; width: var(--side); overflow-y: auto;
+  background: var(--bg-2); border-right: 1px solid var(--line); padding: 28px 22px 32px;
+  display: flex; flex-direction: column;
+}
+.toc .brand { display: flex; align-items: center; gap: 10px; font: 600 18px var(--serif); color: var(--text); text-decoration: none; margin-bottom: 4px; }
+.toc .brand i { width: 16px; height: 16px; border-radius: 4px; flex: none; background: linear-gradient(135deg, var(--v-deep), var(--v-teal), var(--v-green), var(--v-yellow)); }
+.toc .sub { font-size: 13px; color: var(--muted); margin: 0 0 22px 26px; }
+.toc ol { list-style: none; margin: 0; padding: 0; font-size: 14.5px; }
+.toc li a { display: block; padding: 5px 10px; border-left: 2px solid transparent; color: var(--soft); text-decoration: none; border-radius: 0 6px 6px 0; }
+.toc li a:hover { color: var(--text); background: rgba(255,255,255,.03); }
+.toc li a.on { color: var(--text); border-left-color: var(--v-green); background: rgba(53,183,121,.07); }
+.toc li li a { padding-left: 24px; font-size: 13.5px; }
+.toc .meta { margin-top: auto; padding-top: 24px; font-size: 13px; color: var(--muted); line-height: 1.6; }
+.mobile-top { display: none; }
+@media (max-width: 980px) {
+  .toc { display: none; }
+  .mobile-top { display: flex; align-items: center; gap: 10px; padding: 14px 16px; border-bottom: 1px solid var(--line); font: 600 17px var(--serif); position: sticky; top: 0; background: color-mix(in srgb, var(--bg) 90%, transparent); backdrop-filter: blur(8px); z-index: 10; }
+  .mobile-top i { width: 14px; height: 14px; border-radius: 4px; background: linear-gradient(135deg, var(--v-deep), var(--v-teal), var(--v-green), var(--v-yellow)); }
+}
+
+/* ---------- contenido ---------- */
+main { margin-left: var(--side); }
+@media (max-width: 980px) { main { margin-left: 0; } }
+.content { max-width: 880px; padding: 56px 48px 40px; }
+@media (max-width: 600px) { .content { padding: 32px 16px 24px; } body { font-size: 16px; } }
+
+.title-block { padding-bottom: 28px; border-bottom: 1px solid var(--line); margin-bottom: 8px; position: relative; }
+.title-block::before { content: ""; position: absolute; top: -56px; left: -48px; right: -48px; height: 260px; background: radial-gradient(ellipse at 20% 0%, rgba(68,1,84,.45), rgba(13,6,20,0) 70%); pointer-events: none; z-index: -1; }
+h1 { font: 600 clamp(32px, 4.4vw, 44px)/1.12 var(--serif); margin: 0 0 8px; letter-spacing: -0.01em; }
+.title-block .subtitle { font-size: 19px; color: var(--soft); margin: 0 0 18px; }
+.byline { display: flex; flex-wrap: wrap; gap: 6px 22px; font-size: 14px; color: var(--muted); }
+.byline span b { color: var(--soft); font-weight: 500; }
+
+section { padding-top: 48px; }
+h2 { font: 600 28px/1.2 var(--serif); margin: 0 0 16px; display: flex; gap: 14px; align-items: baseline; }
+h2 .n, h3 .n { font: 500 0.7em var(--mono); color: var(--v-green); }
+h3 { font: 600 20px/1.3 var(--serif); margin: 32px 0 10px; display: flex; gap: 12px; align-items: baseline; }
+p { margin: 0 0 14px; }
+.muted { color: var(--soft); }
+ul.plain { padding-left: 20px; margin: 0 0 14px; }
+ul.plain li { margin-bottom: 4px; }
+
+.note { border-left: 3px solid var(--v-teal); background: rgba(38,130,142,.08); padding: 12px 16px; border-radius: 0 8px 8px 0; margin: 18px 0; color: var(--soft); font-size: 15px; }
+.note b { color: var(--text); }
+
+/* conceptos: ecuación + glifo */
+.concept { display: grid; grid-template-columns: minmax(0, 1fr) 170px; gap: 24px; align-items: center; background: var(--panel); border: 1px solid var(--line); border-left: 3px solid var(--c, var(--v-teal)); border-radius: 10px; padding: 14px 20px; margin: 12px 0 8px; }
+.concept .eq { overflow-x: auto; overflow-y: hidden; }
+.concept .katex-display { margin: 4px 0; }
+.concept svg { width: 100%; height: auto; }
+.concept figcaption { font-size: 12.5px; color: var(--muted); text-align: center; margin-top: 2px; }
+@media (max-width: 640px) { .concept { grid-template-columns: 1fr; } .concept figure { max-width: 220px; margin: 0 auto; } }
+figure { margin: 0; }
+
+/* ejemplo interactivo */
+.figure-box { background: linear-gradient(180deg, var(--panel), var(--bg-2)); border: 1px solid var(--line); border-radius: 14px; padding: 20px; margin: 18px 0 10px; }
+.maps { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+@media (max-width: 640px) { .maps { grid-template-columns: 1fr; } }
+.maps canvas { width: 100%; aspect-ratio: 1; display: block; border-radius: 8px; image-rendering: pixelated; background: #000; }
+.maps figcaption { font-size: 13px; color: var(--muted); margin-top: 8px; }
+.ramp { display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--muted); margin-top: 6px; }
+.ramp b { display: inline-block; width: 100px; height: 7px; border-radius: 4px; font-weight: 400; }
+.ramp.v b { background: linear-gradient(90deg, #440154, #482878, #3e4989, #31688e, #26828e, #1f9e89, #35b779, #6ece58, #b5de2b, #fde725); }
+.ramp.t b { background: linear-gradient(90deg, #482878, #31688e, #26828e, #35b779, #b5de2b, #fde725); }
+.caption { font-size: 14px; color: var(--muted); margin: 6px 2px 0; }
+.caption b { color: var(--soft); font-weight: 500; }
+
+.lab { display: grid; grid-template-columns: minmax(0, 340px) minmax(0, 1fr); gap: 24px; }
+@media (max-width: 760px) { .lab { grid-template-columns: 1fr; } }
+.lab canvas { width: 100%; aspect-ratio: 1; display: block; border-radius: 8px; image-rendering: pixelated; background: #000; }
+.lab .right { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.state { font-size: 15px; color: var(--soft); min-height: 4.8em; margin: 0; }
+.state b { color: var(--text); }
+table.vals { border-collapse: collapse; width: 100%; font-size: 14px; }
+table.vals td { padding: 6px 0; border-bottom: 1px solid var(--line); }
+table.vals td:last-child { text-align: right; font: 500 15px var(--mono); }
+table.vals .sw { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 8px; vertical-align: 0; }
+#gain { width: 100%; height: auto; display: block; }
+#gain text { font: 11px var(--mono); fill: var(--muted); }
+.chk { display: inline-flex; align-items: center; gap: 8px; font-size: 13.5px; color: var(--soft); margin-top: 10px; cursor: pointer; }
+.chk input { accent-color: var(--v-green); }
+.slider { margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--line); }
+.slider-head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 4px; font-size: 14.5px; }
+.slider-head output { font: 500 15px var(--mono); color: var(--v-yellow); }
+input[type=range] { -webkit-appearance: none; appearance: none; width: 100%; height: 30px; background: transparent; cursor: pointer; }
+input[type=range]::-webkit-slider-runnable-track { height: 8px; border-radius: 4px; background: linear-gradient(90deg, #fde725, #35b779 45%, #26828e 70%, #440154); }
+input[type=range]::-moz-range-track { height: 8px; border-radius: 4px; background: linear-gradient(90deg, #fde725, #35b779 45%, #26828e 70%, #440154); }
+input[type=range]::-webkit-slider-thumb { -webkit-appearance: none; width: 22px; height: 22px; margin-top: -7px; border-radius: 50%; background: var(--text); border: 4px solid var(--bg); box-shadow: 0 0 0 2px var(--text); }
+input[type=range]::-moz-range-thumb { width: 14px; height: 14px; border-radius: 50%; background: var(--text); border: 4px solid var(--bg); box-shadow: 0 0 0 2px var(--text); }
+input[type=range]:focus-visible { outline: 2px solid var(--v-lime); outline-offset: 4px; border-radius: 6px; }
+.stops { display: flex; justify-content: space-between; gap: 8px; font-size: 13px; }
+.stops button { font: inherit; color: var(--muted); background: none; border: 1px solid transparent; border-radius: 6px; padding: 3px 8px; cursor: pointer; }
+.stops button:hover { color: var(--text); border-color: var(--line); }
+.stops button.on { color: var(--text); border-color: var(--v-green); }
+.loading { font: 13px var(--mono); color: var(--soft); }
+
+/* material */
+.duo { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; margin-top: 8px; }
+@media (max-width: 760px) { .duo { grid-template-columns: 1fr; } }
+.card { background: var(--panel); border: 1px solid var(--line); border-radius: 12px; overflow: hidden; display: flex; flex-direction: column; }
+.card .media { aspect-ratio: 16 / 9; background: #000; }
+.card .media img, .card .media video { width: 100%; height: 100%; object-fit: contain; display: block; }
+.card .body { padding: 16px 20px 20px; display: flex; flex-direction: column; gap: 8px; flex: 1; font-size: 15px; }
+.card h3 { margin: 0; font-size: 19px; }
+.card ol { margin: 0; padding-left: 20px; color: var(--soft); }
+.card p { margin: 0; color: var(--soft); }
+.btn { align-self: flex-start; margin-top: auto; display: inline-block; background: var(--v-yellow); color: #160a22; font-weight: 600; text-decoration: none; padding: 8px 16px; border-radius: 8px; font-size: 14.5px; }
+.btn:hover { background: #fff; color: #160a22; }
+table.steps { border-collapse: collapse; width: 100%; font-size: 14px; }
+table.steps td { padding: 5px 4px; border-bottom: 1px solid var(--line); color: var(--soft); vertical-align: top; }
+table.steps td:first-child { font-family: var(--mono); color: var(--v-green); width: 3.2em; }
+table.steps button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; text-align: left; }
+table.steps button:hover { color: var(--text); text-decoration: underline; text-underline-offset: 3px; }
+
+/* glosario */
+dl.gloss { margin: 0; display: grid; grid-template-columns: 190px 1fr; border-top: 1px solid var(--line); }
+dl.gloss dt, dl.gloss dd { padding: 10px 0; border-bottom: 1px solid var(--line); margin: 0; }
+dl.gloss dt { font-weight: 600; padding-right: 16px; }
+dl.gloss dd { color: var(--soft); font-size: 15px; }
+@media (max-width: 600px) { dl.gloss { grid-template-columns: 1fr; } dl.gloss dt { border-bottom: 0; padding-bottom: 0; } }
+
+.ref { padding-left: 2em; text-indent: -2em; color: var(--soft); }
+footer { margin-top: 56px; padding: 24px 0 8px; border-top: 1px solid var(--line); font-size: 13.5px; color: var(--muted); }
+</style>
+</head>
+<body>
+
+<nav class="toc" aria-label="Contenido">
+  <a class="brand" href="#"><i></i>Aproximación a MaxEnt</a>
+  <p class="sub">Guía de estudio</p>
+  <ol id="tocList">
+    <li><a href="#introduccion">1. Introducción</a></li>
+    <li><a href="#conceptos">2. Conceptos</a>
+      <ol>
+        <li><a href="#entropia">2.1 Entropía</a></li>
+        <li><a href="#restricciones">2.2 Restricciones</a></li>
+        <li><a href="#principio">2.3 Principio de máxima entropía</a></li>
+        <li><a href="#gibbs">2.4 Forma de Gibbs</a></li>
+        <li><a href="#regularizacion">2.5 Regularización ℓ₁</a></li>
+      </ol>
+    </li>
+    <li><a href="#ejemplo">3. Ejemplo</a>
+      <ol>
+        <li><a href="#datos">3.1 Datos</a></li>
+        <li><a href="#efecto">3.2 Efecto de β</a></li>
+      </ol>
+    </li>
+    <li><a href="#material">4. Material complementario</a></li>
+    <li><a href="#glosario">5. Glosario</a></li>
+    <li><a href="#referencia">6. Referencia</a></li>
+  </ol>
+  <div class="meta">W. Rodrigo Molina-Soto<br>Noviembre de 2026</div>
+</nav>
+
+<div class="mobile-top"><i></i>Aproximación a MaxEnt</div>
+
+<main>
+<div class="content">
+
+  <header class="title-block">
+    <h1>Aproximación a MaxEnt</h1>
+    <p class="subtitle">El principio de máxima entropía y la regularización ℓ₁</p>
+    <div class="byline">
+      <span><b>Autor:</b> W. Rodrigo Molina-Soto</span>
+      <span><b>Basado en:</b> Phillips, Anderson y Schapire (2006), §2.1</span>
+      <span><b>Fecha:</b> noviembre de 2026</span>
+    </div>
+  </header>
+
+  <!-- 1 -->
+  <section id="introduccion">
+    <h2><span class="n">1</span>Introducción</h2>
+    <p>MaxEnt es uno de los métodos más usados para modelar la distribución de especies a partir de registros de presencia. Esta guía explica <b>qué estima</b> el modelo y <b>por qué necesita regularización</b> cuando hay pocas presencias.</p>
+    <p>El contenido sigue la sección 2.1 del artículo de Phillips, Anderson y Schapire (2006) y se organiza así:</p>
+    <ul class="plain">
+      <li><b>Sección 2.</b> Los cinco conceptos del método, uno por uno, con su ecuación.</li>
+      <li><b>Sección 3.</b> Un ejemplo con datos simulados (15 presencias en 1600 píxeles) en el que se puede modificar la regularización y observar el resultado.</li>
+      <li><b>Sección 4.</b> Un explicador interactivo y una animación que recorren el mismo argumento con más detalle.</li>
+    </ul>
+    <div class="note"><b>Sugerencia de lectura.</b> Lea primero la sección 2 completa. El ejemplo de la sección 3 se entiende mejor cuando ya se conocen los términos <i>rasgo</i>, <i>restricción</i> y <i>β</i>.</div>
+  </section>
+
+  <!-- 2 -->
+  <section id="conceptos">
+    <h2><span class="n">2</span>Conceptos</h2>
+    <p>MaxEnt estima una distribución de probabilidad <i>π</i> sobre los píxeles del área de estudio: cuánto de la "presencia" de la especie corresponde a cada píxel. Esa distribución no se observa; solo se conocen algunos puntos donde la especie fue registrada. Las figuras de esta sección usan un caso simplificado con 8 clases de temperatura en lugar de píxeles.</p>
+
+    <h3 id="entropia"><span class="n">2.1</span>Entropía</h3>
+    <p>La entropía de Shannon mide qué tan uniformemente se reparte la probabilidad. Es máxima cuando todas las clases tienen la misma probabilidad y mínima cuando toda la probabilidad está en una sola clase.</p>
+    <div class="concept" style="--c:#482878">
+      <div class="eq">$$H(\hat{\pi}) = -\sum_{x \in X} \hat{\pi}(x)\,\ln \hat{\pi}(x)$$</div>
+      <figure><svg data-glyph="entropy" viewBox="0 0 180 110" aria-hidden="true"></svg><figcaption>Uniforme (izq.) y concentrada (der.)</figcaption></figure>
+    </div>
+    <p class="muted">Máxima entropía no significa máxima dispersión, sino máxima equitatividad: lo que los datos no imponen se reparte de manera uniforme.</p>
+
+    <h3 id="restricciones"><span class="n">2.2</span>Restricciones: lo que se conoce de los datos</h3>
+    <p>Los <b>rasgos</b> (<i>features</i>) <i>f<sub>j</sub></i> son funciones de las variables ambientales: la temperatura, su cuadrado, un umbral, etc. Aunque <i>π</i> no se observa, sí se puede calcular el promedio de cada rasgo en las <i>m</i> presencias:</p>
+    <div class="concept" style="--c:#31688e">
+      <div class="eq">$$\tilde{\pi}[f_j] = \frac{1}{m}\sum_{i=1}^{m} f_j(x_i)$$</div>
+      <figure><svg data-glyph="mean" viewBox="0 0 180 110" aria-hidden="true"></svg><figcaption>Promedio de la temperatura</figcaption></figure>
+    </div>
+
+    <h3 id="principio"><span class="n">2.3</span>Principio de máxima entropía</h3>
+    <p>Muchas distribuciones tienen el mismo promedio que las presencias. MaxEnt elige, entre todas ellas, la de <b>mayor entropía</b>, es decir, la más uniforme que cumpla cada restricción:</p>
+    <div class="concept" style="--c:#26828e">
+      <div class="eq">$$\hat{\pi}[f_j] = \tilde{\pi}[f_j] \quad \text{para cada rasgo } f_j$$</div>
+      <figure><svg data-glyph="principle" viewBox="0 0 180 110" aria-hidden="true"></svg><figcaption>La más uniforme con ese promedio</figcaption></figure>
+    </div>
+
+    <h3 id="gibbs"><span class="n">2.4</span>Forma de Gibbs y máxima verosimilitud</h3>
+    <p>Por dualidad convexa, la solución es única y siempre tiene forma exponencial, donde <i>λ</i> son los pesos de los rasgos y <i>Z<sub>λ</sub></i> es una constante de normalización. Esa misma distribución es la de máxima verosimilitud, es decir, la que minimiza la <i>log loss</i> de las presencias:</p>
+    <div class="concept" style="--c:#35b779">
+      <div class="eq">$$q_\lambda(x) = \frac{e^{\lambda \cdot f(x)}}{Z_\lambda} \qquad \tilde{\pi}[-\ln q_\lambda] = \ln Z_\lambda - \frac{1}{m}\sum_{i=1}^{m} \lambda \cdot f(x_i)$$</div>
+      <figure><svg data-glyph="gibbs" viewBox="0 0 180 110" aria-hidden="true"></svg><figcaption>Forma exponencial</figcaption></figure>
+    </div>
+
+    <h3 id="regularizacion"><span class="n">2.5</span>Regularización ℓ₁</h3>
+    <p>Con pocas presencias, el promedio de la muestra no coincide exactamente con el verdadero. Exigir la igualdad de 2.3 obliga al modelo a copiar el ruido de la muestra (<b>sobreajuste</b>). La solución es relajar la igualdad a una tolerancia <i>β<sub>j</sub></i>:</p>
+    <div class="concept" style="--c:#fde725">
+      <div class="eq">$$|\hat{\pi}[f_j] - \tilde{\pi}[f_j]| \le \beta_j$$</div>
+      <figure><svg data-glyph="band" viewBox="0 0 180 110" aria-hidden="true"></svg><figcaption>Banda de tolerancia ± β</figcaption></figure>
+    </div>
+    <p>En el problema dual, esa tolerancia equivale a penalizar los pesos grandes, igual que en la regresión <i>lasso</i>:</p>
+    <div class="concept" style="--c:#fde725">
+      <div class="eq">$$\min_{\lambda}\ \ \tilde{\pi}[-\ln q_\lambda] + \sum_j \beta_j\,|\lambda_j|$$</div>
+      <div></div>
+    </div>
+    <ul class="plain">
+      <li>Con <i>β</i> pequeño, el modelo se ajusta demasiado a la muestra.</li>
+      <li>Con <i>β</i> grande, todos los pesos se anulan y el modelo vuelve a la distribución uniforme.</li>
+      <li>El valor adecuado es intermedio y se elige evaluando el modelo con datos que no se usaron para ajustarlo.</li>
+    </ul>
+  </section>
+
+  <!-- 3 -->
+  <section id="ejemplo">
+    <h2><span class="n">3</span>Ejemplo</h2>
+    <p>Esta sección aplica los conceptos anteriores a un caso simulado. Como los datos son simulados, se conoce la distribución verdadera de la especie y se puede comparar con lo que estima el modelo.</p>
+
+    <h3 id="datos"><span class="n">3.1</span>Datos</h3>
+    <ul class="plain">
+      <li><b>Área de estudio:</b> una cuadrícula de 40 × 40 = 1600 píxeles con dos variables, temperatura (T) y precipitación (P).</li>
+      <li><b>Especie:</b> su idoneidad depende solo de la temperatura, con un óptimo cercano a 17 °C. La precipitación no le afecta.</li>
+      <li><b>Presencias:</b> 15 puntos de entrenamiento y 200 puntos de prueba, ambos muestreados de la distribución verdadera.</li>
+      <li><b>Rasgos:</b> 20 en total (10 por variable): lineal, cuadrático y 8 umbrales.</li>
+    </ul>
+    <div class="figure-box">
+      <div class="maps">
+        <figure>
+          <canvas id="mapT" width="400" height="400" aria-label="Temperatura con las 15 presencias"></canvas>
+          <figcaption>Temperatura y las 15 presencias de entrenamiento
+            <div class="ramp t"><span id="tlo"></span><b></b><span id="thi"></span></div></figcaption>
+        </figure>
+        <figure>
+          <canvas id="mapTrue" width="400" height="400" aria-label="Distribución verdadera"></canvas>
+          <figcaption>Distribución verdadera de la especie (desconocida en la práctica)
+            <div class="ramp v">baja <b></b> alta</div></figcaption>
+        </figure>
+      </div>
+    </div>
+
+    <h3 id="efecto"><span class="n">3.2</span>Efecto de β</h3>
+    <p>A continuación se ajustó MaxEnt con 25 valores de <i>β</i>. Mueva el control para ver cada modelo. Hay dos medidas de desempeño:</p>
+    <ul class="plain">
+      <li><b>Ganancia de entrenamiento:</b> qué tan bien predice el modelo las 15 presencias usadas para ajustarlo.</li>
+      <li><b>Ganancia de prueba:</b> qué tan bien predice 200 presencias nuevas. Es la medida que importa.</li>
+    </ul>
+    <p class="muted">Una ganancia de 0 equivale al mapa uniforme; un valor negativo indica que el modelo predice peor que no saber nada.</p>
+
+    <div class="figure-box">
+      <div class="lab">
+        <figure>
+          <canvas id="mapM" width="400" height="400" aria-label="Idoneidad estimada por el modelo"></canvas>
+          <figcaption class="caption" id="mapMcap">Idoneidad estimada por el modelo</figcaption>
+          <label class="chk"><input type="checkbox" id="truth"> Mostrar la distribución verdadera</label>
+        </figure>
+        <div class="right">
+          <p class="state" id="state"><span class="loading">Ajustando los 25 modelos…</span></p>
+          <table class="vals">
+            <tr><td><span class="sw" style="background:var(--train)"></span>Ganancia de entrenamiento</td><td id="v-tr">–</td></tr>
+            <tr><td><span class="sw" style="background:var(--test)"></span>Ganancia de prueba</td><td id="v-te">–</td></tr>
+            <tr><td>Rasgos activos (de 20)</td><td id="v-act">–</td></tr>
+            <tr><td>Rasgos de precipitación activos</td><td id="v-actp">–</td></tr>
+          </table>
+          <svg id="gain" viewBox="0 0 460 200" role="img" aria-label="Ganancia de entrenamiento y de prueba según β"></svg>
+        </div>
+      </div>
+      <div class="slider">
+        <div class="slider-head"><label for="beta">Multiplicador de regularización β</label><output id="bval">0</output></div>
+        <input type="range" id="beta" min="0" max="24" step="1" value="0" disabled>
+        <div class="stops">
+          <button type="button" data-go="0">Sin regularización</button>
+          <button type="button" data-go="peak">β con mejor ganancia de prueba</button>
+          <button type="button" data-go="24">Regularización fuerte</button>
+        </div>
+      </div>
+    </div>
+    <p class="caption"><b>Simplificaciones.</b> Dos variables, 20 rasgos sin productos, β<sub>j</sub> = β · (desv. estándar del rasgo en las presencias) / √m y ajuste por gradiente proximal (FISTA). El β = 1 de este ejemplo no equivale al multiplicador 1 del programa Maxent.</p>
+  </section>
+
+  <!-- 4 -->
+  <section id="material">
+    <h2><span class="n">4</span>Material complementario</h2>
+    <p>Las dos piezas siguientes usan los mismos datos, el mismo modelo y la misma semilla que el ejemplo de la sección 3.</p>
+    <div class="duo">
+      <article class="card">
+        <div class="media"><img src="img/explicador_paso5.png" alt="Paso 5 del explicador interactivo" loading="lazy"></div>
+        <div class="body">
+          <h3>Explicador interactivo</h3>
+          <ol>
+            <li>Avance con <b>Siguiente</b>. Cada paso presenta una ecuación, primero con 8 clases y luego con el mapa.</li>
+            <li>En los pasos con controles, responda la pregunta antes de ver la respuesta.</li>
+            <li>Al final, use el explorador para revisar los 20 rasgos a la vez.</li>
+          </ol>
+          <a class="btn" href="explicador/">Abrir el explicador</a>
+        </div>
+      </article>
+      <article class="card">
+        <div class="media">
+          <video id="vid" controls preload="metadata" poster="img/video_fotograma.jpg">
+            <source src="video/regularizacion_maxent.mp4" type="video/mp4">
+          </video>
+        </div>
+        <div class="body">
+          <h3>Animación (3 min)</h3>
+          <p>Seleccione un paso para ir a ese punto del video:</p>
+          <table class="steps" id="steps"></table>
+        </div>
+      </article>
+    </div>
+  </section>
+
+  <!-- 5 -->
+  <section id="glosario">
+    <h2><span class="n">5</span>Glosario</h2>
+    <dl class="gloss">
+      <dt>Distribución <i>π</i></dt><dd>Reparto de una unidad de probabilidad entre los píxeles del área de estudio. Suma 1.</dd>
+      <dt>Entropía <i>H</i></dt><dd>Medida de qué tan uniforme es una distribución. Es máxima cuando todos los píxeles tienen la misma probabilidad.</dd>
+      <dt>Rasgo (<i>feature</i>)</dt><dd>Función de una variable ambiental usada por el modelo: lineal, cuadrática o umbral (<i>hinge</i>).</dd>
+      <dt>Restricción</dt><dd>Condición de que el promedio de un rasgo en el modelo sea igual (o cercano, con regularización) al de las presencias.</dd>
+      <dt>Distribución de Gibbs</dt><dd>Forma exponencial de la solución de MaxEnt; <i>λ</i> son los pesos de los rasgos.</dd>
+      <dt><i>Log loss</i></dt><dd>Menos el logaritmo promedio de la probabilidad que el modelo asigna a las presencias. Un valor menor indica mejor ajuste.</dd>
+      <dt>Ganancia</dt><dd>Mejora en log-verosimilitud del modelo respecto del mapa uniforme. Si es negativa, el modelo predice peor que el mapa uniforme.</dd>
+      <dt>Regularización ℓ₁ (<i>β</i>)</dt><dd>Tolerancia de cada restricción. Penaliza los pesos grandes y elimina rasgos poco informativos.</dd>
+      <dt>Sobreajuste</dt><dd>El modelo reproduce el ruido de la muestra: alta ganancia de entrenamiento y baja ganancia de prueba.</dd>
+      <dt>Subajuste</dt><dd>La regularización es tan fuerte que el modelo ignora información real de los datos.</dd>
+      <dt>Cloglog</dt><dd>Escala de 0 a 1 usada en los mapas del modelo: 1 − exp(−e<sup>H</sup> · π̂(x)). No es una probabilidad de presencia.</dd>
+    </dl>
+  </section>
+
+  <!-- 6 -->
+  <section id="referencia">
+    <h2><span class="n">6</span>Referencia</h2>
+    <p class="ref">Phillips, S. J., Anderson, R. P. y Schapire, R. E. (2006). Maximum entropy modeling of species geographic distributions. <i>Ecological Modelling</i>, 190(3–4), 231–259. <a href="https://doi.org/10.1016/j.ecolmodel.2005.03.026">https://doi.org/10.1016/j.ecolmodel.2005.03.026</a></p>
+  </section>
+
+  <footer>W. Rodrigo Molina-Soto · Guatemala, 2026. Elaborado a partir de notas de lectura del artículo, con apoyo de Claude para el código.</footer>
+</div>
+</main>
+
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/katex.min.js"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/katex@0.16.11/dist/contrib/auto-render.min.js" onload="renderMathInElement(document.getElementById('conceptos'), { delimiters: [{ left: '$$', right: '$$', display: true }], throwOnError: false })"></script>
+<script>
+// ===== Modelo: el mismo del explicador (misma semilla, mismos 20 rasgos) =====
+function mulberry32(seed) { return () => { seed |= 0; seed = (seed + 0x6d2b79f5) | 0; let t = Math.imul(seed ^ (seed >>> 15), 1 | seed); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+const VIRIDIS = ["#440154", "#482878", "#3e4989", "#31688e", "#26828e", "#1f9e89", "#35b779", "#6ece58", "#b5de2b", "#fde725"];
+const TEMP = ["#482878", "#31688e", "#26828e", "#35b779", "#b5de2b", "#fde725"];
+const hex = (h) => [1, 3, 5].map((o) => parseInt(h.slice(o, o + 2), 16));
+function rampAt(stops, t) { t = Math.min(1, Math.max(0, t)); const x = t * (stops.length - 1), i = Math.min(stops.length - 2, Math.floor(x)), f = x - i; const a = hex(stops[i]), b = hex(stops[i + 1]); return a.map((v, q) => Math.round(v + (b[q] - v) * f)); }
+
+const G = 40, NP = 15, NT = 200, OPT = 17, SD = 2.2;
+const gauss = (u, v, cu, cv, s) => Math.exp(-((u - cu) ** 2 + (v - cv) ** 2) / (2 * s * s));
+const cells = [];
+for (let j = 0; j < G; j++) for (let i = 0; i < G; i++) {
+  const u = i * 9 / (G - 1), v = j * 9 / (G - 1);
+  const ripple = 120 * Math.sin(u * 1.7 + v * 0.6) * Math.cos(v * 1.3 - u * 0.4);
+  const elev = 350 + 2300 * gauss(u, v, 6.4, 3.2, 2.3) + 1100 * gauss(u, v, 1.8, 7.2, 1.5) + 40 * (9 - v) + ripple;
+  const P = 900 + 1800 * (u / 9) + 700 * gauss(u, v, 2.5, 2.5, 1.8) - 500 * gauss(u, v, 7, 7.5, 1.6) + 150 * Math.sin(u * 2.3) * Math.cos(v * 1.9);
+  cells.push({ i, j, elev, T: 27 - 0.0065 * elev, P });
+}
+const N = cells.length;
+const rand = mulberry32(7);
+const wTrue = cells.map((c) => Math.exp(-((c.T - OPT) ** 2) / (2 * SD * SD)));
+function draw(n, uniq) { const out = [], pool = wTrue.map((w, k) => ({ k, w })); while (out.length < n) { const tot = pool.reduce((s, p) => s + p.w, 0); let r = rand() * tot; const at = pool.findIndex((p) => (r -= p.w) <= 0); out.push(pool[at].k); if (uniq) pool.splice(at, 1); } return out; }
+const pres = draw(NP, true), test = draw(NT, false);
+const tl = Math.min(...cells.map((c) => c.T)), th = Math.max(...cells.map((c) => c.T));
+const pl = Math.min(...cells.map((c) => c.P)), ph = Math.max(...cells.map((c) => c.P));
+const KN = [0.2, 0.4, 0.6, 0.8];
+const FEAT = [];
+for (const v of ["T", "P"]) {
+  FEAT.push({ v, f: (z) => z });
+  FEAT.push({ v, f: (z) => z * z });
+  KN.forEach((k) => FEAT.push({ v, f: (z) => Math.max(0, z - k) / (1 - k) }));
+  KN.forEach((k) => FEAT.push({ v, f: (z) => Math.max(0, k - z) / k }));
+}
+const D = FEAT.length, DT = D / 2;
+const zOf = (c) => [(c.T - tl) / (th - tl), (c.P - pl) / (ph - pl)];
+const F = cells.map((c) => { const [zt, zp] = zOf(c); return FEAT.map((ft) => ft.f(ft.v === "T" ? zt : zp)); });
+const emp = FEAT.map((_, j) => pres.reduce((s, k) => s + F[k][j], 0) / NP);
+const sdp = FEAT.map((_, j) => Math.sqrt(pres.reduce((s, k) => s + (F[k][j] - emp[j]) ** 2, 0) / NP));
+function dist(l) {
+  const raw = new Float64Array(N); let top = -Infinity;
+  for (let k = 0; k < N; k++) { let s = 0; const f = F[k]; for (let j = 0; j < D; j++) s += l[j] * f[j]; raw[k] = s; if (s > top) top = s; }
+  const p = new Float64Array(N); let Z = 0;
+  for (let k = 0; k < N; k++) { p[k] = Math.exp(raw[k] - top); Z += p[k]; }
+  for (let k = 0; k < N; k++) p[k] /= Z;
+  return { p };
+}
+function expect(p) { const m = new Array(D).fill(0); for (let k = 0; k < N; k++) { const f = F[k], v = p[k]; for (let j = 0; j < D; j++) m[j] += v * f[j]; } return m; }
+function solve(beta, l0, iters) {
+  let x = l0.slice(), y = x.slice(), t = 1;
+  for (let it = 0; it < iters; it++) {
+    const m = expect(dist(y).p), xn = new Array(D);
+    for (let j = 0; j < D; j++) { const z = y[j] - (m[j] - emp[j]); xn[j] = Math.sign(z) * Math.max(0, Math.abs(z) - beta[j]); }
+    const tn = (1 + Math.sqrt(1 + 4 * t * t)) / 2;
+    y = xn.map((v, j) => v + ((t - 1) / tn) * (v - x[j])); x = xn; t = tn;
+  }
+  return x;
+}
+const BM = []; for (let q = 0; q <= 24; q++) BM.push(q === 0 ? 0 : 0.05 * Math.pow(40 / 0.05, (q - 1) / 23));
+const betaOf = (b) => sdp.map((s) => b * Math.max(s, 0.02) / Math.sqrt(NP));
+const HMAX = Math.log(N);
+const bLabel = (b) => (b === 0 ? "0" : b < 1 ? b.toFixed(2) : b < 10 ? b.toFixed(1) : b.toFixed(0));
+const f2 = (v) => (v < 0 ? "−" : "") + Math.abs(v).toFixed(2);
+
+// ===== Mapas =====
+function paint(canvas, colorOf, dots) {
+  const ctx = canvas.getContext("2d"), PX = canvas.width / G;
+  cells.forEach((c, k) => { const [r, g, b] = colorOf(c, k); ctx.fillStyle = `rgb(${r},${g},${b})`; ctx.fillRect(c.i * PX, c.j * PX, PX + 0.5, PX + 0.5); });
+  if (dots) pres.forEach((k) => { const c = cells[k]; ctx.beginPath(); ctx.arc((c.i + 0.5) * PX, (c.j + 0.5) * PX, 5.5, 0, Math.PI * 2); ctx.fillStyle = "#fff"; ctx.fill(); ctx.lineWidth = 2.2; ctx.strokeStyle = "#0d0614"; ctx.stroke(); });
+}
+const wMax = Math.max(...wTrue);
+paint(document.getElementById("mapT"), (c) => rampAt(TEMP, (c.T - tl) / (th - tl)), true);
+paint(document.getElementById("mapTrue"), (c, k) => rampAt(VIRIDIS, wTrue[k] / wMax), false);
+document.getElementById("tlo").textContent = `${tl.toFixed(0)} °C`;
+document.getElementById("thi").textContent = `${th.toFixed(0)} °C`;
+const mapM = document.getElementById("mapM");
+paint(mapM, () => rampAt(VIRIDIS, 0.5), true);
+
+// ===== Curvas de ganancia =====
+const NSVG = "http://www.w3.org/2000/svg";
+const el = (tag, attrs, parent) => { const e = document.createElementNS(NSVG, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (parent) parent.appendChild(e); return e; };
+let PATH = null, PEAK = 0, q = 0, cursor;
+function buildGain() {
+  const svg = document.getElementById("gain"), W = 460, H = 200, M = { l: 40, r: 10, t: 12, b: 32 };
+  const ys = PATH.flatMap((e) => [e.tr, e.te]), y0 = Math.max(-1, Math.min(-0.25, ...ys)), y1 = Math.max(...ys) + 0.1;
+  const X = (i) => M.l + (i / 24) * (W - M.l - M.r), Y = (v) => M.t + (1 - (Math.max(v, y0) - y0) / (y1 - y0)) * (H - M.t - M.b);
+  [-1, -0.5, 0, 0.5, 1, 1.5].filter((v) => v >= y0 && v <= y1).forEach((v) => {
+    el("line", { x1: M.l, x2: W - M.r, y1: Y(v), y2: Y(v), stroke: v === 0 ? "#4a3a60" : "#2e2140", "stroke-dasharray": v === 0 ? "" : "3 4" }, svg);
+    el("text", { x: M.l - 8, y: Y(v) + 4, "text-anchor": "end" }, svg).textContent = v === 0 ? "0" : f2(v).replace(/\.?0+$/, "");
+  });
+  el("line", { x1: X(PEAK), x2: X(PEAK), y1: M.t, y2: H - M.b, stroke: "#35b779", "stroke-dasharray": "2 3", opacity: 0.6 }, svg);
+  const line = (key, color) => el("path", { d: PATH.map((e, i) => (i ? "L" : "M") + X(i).toFixed(1) + " " + Y(e[key]).toFixed(1)).join(" "), fill: "none", stroke: color, "stroke-width": 2.2, "stroke-linejoin": "round" }, svg);
+  line("tr", "#fde725"); line("te", "#35b779");
+  el("text", { x: M.l, y: H - 10 }, svg).textContent = "β = 0";
+  el("text", { x: W - M.r, y: H - 10, "text-anchor": "end" }, svg).textContent = `β = ${bLabel(BM[24])}`;
+  el("text", { x: (M.l + W - M.r) / 2, y: H - 10, "text-anchor": "middle" }, svg).textContent = "β (escala logarítmica)";
+  const g = el("g", {}, svg);
+  el("line", { y1: M.t, y2: H - M.b, stroke: "#ece6f5", "stroke-width": 1 }, g);
+  const dTr = el("circle", { r: 4.5, fill: "#fde725", stroke: "#0d0614", "stroke-width": 2 }, g);
+  const dTe = el("circle", { r: 4.5, fill: "#35b779", stroke: "#0d0614", "stroke-width": 2 }, g);
+  cursor = (i) => { g.setAttribute("transform", `translate(${X(i)},0)`); dTr.setAttribute("cy", Y(PATH[i].tr)); dTe.setAttribute("cy", Y(PATH[i].te)); };
+}
+
+function describe(e, i) {
+  if (i === 0) return `<b>Sin regularización (β = 0).</b> El modelo debe igualar exactamente los 20 promedios de las presencias. Para lograrlo usa ${e.act} rasgos, incluidos ${e.actP} de precipitación, una variable que no afecta a la especie. La idoneidad se concentra alrededor de los 15 puntos: la ganancia de entrenamiento es alta, pero la de prueba es negativa. Esto es <b>sobreajuste</b>.`;
+  if (i === PEAK) return `<b>β = ${bLabel(e.b)}: mayor ganancia de prueba.</b> Con ${e.act} rasgos activos, el modelo predice mejor las presencias nuevas que cualquier otro valor de β. La ganancia de entrenamiento es menor que con β = 0: se pierde ajuste a la muestra a cambio de una mejor predicción.`;
+  if (i < PEAK) return `<b>β = ${bLabel(e.b)}.</b> La tolerancia permite que el modelo deje de copiar parte del ruido: ${e.act} rasgos activos (${e.actP} de precipitación). La ganancia de prueba aumenta, pero todavía no alcanza su máximo.`;
+  if (e.act === 0) return `<b>β = ${bLabel(e.b)}.</b> Todos los pesos son cero: el modelo es el mapa uniforme y no usa la información de las presencias. Ambas ganancias son 0.`;
+  return `<b>β = ${bLabel(e.b)}.</b> La regularización es más fuerte de lo necesario: quedan ${e.act} rasgos activos y el modelo empieza a ignorar información real sobre la temperatura (<b>subajuste</b>).`;
+}
+
+const slider = document.getElementById("beta"), truth = document.getElementById("truth");
+function render() {
+  const e = PATH[q];
+  if (truth.checked) {
+    paint(mapM, (c, k) => rampAt(VIRIDIS, wTrue[k] / wMax), true);
+    document.getElementById("mapMcap").textContent = "Distribución verdadera";
+  } else {
+    paint(mapM, (c, k) => rampAt(VIRIDIS, e.clog[k]), true);
+    document.getElementById("mapMcap").textContent = `Idoneidad estimada (cloglog), β = ${bLabel(e.b)}`;
+  }
+  document.getElementById("bval").textContent = bLabel(e.b);
+  document.getElementById("v-tr").textContent = f2(e.tr);
+  document.getElementById("v-te").textContent = f2(e.te);
+  document.getElementById("v-act").textContent = e.act;
+  document.getElementById("v-actp").textContent = e.actP;
+  document.getElementById("state").innerHTML = describe(e, q);
+  document.querySelectorAll(".stops button").forEach((btn) => { const g = btn.dataset.go; btn.classList.toggle("on", (g === "peak" ? PEAK : +g) === q); });
+  cursor(q);
+}
+slider.addEventListener("input", () => { q = +slider.value; render(); });
+truth.addEventListener("change", () => PATH && render());
+document.querySelectorAll(".stops button").forEach((btn) => btn.addEventListener("click", () => { if (!PATH) return; const g = btn.dataset.go; q = g === "peak" ? PEAK : +g; slider.value = q; render(); }));
+
+// Ajuste de los 25 modelos (de β grande a β = 0, con arranque en caliente)
+setTimeout(() => {
+  PATH = new Array(BM.length);
+  let l = new Array(D).fill(0);
+  for (let i = BM.length - 1; i >= 0; i--) {
+    l = solve(betaOf(BM[i]), l, i === 0 ? 3000 : 400);
+    const lam = l.map((v) => (Math.abs(v) < 1e-6 ? 0 : v));
+    const d = dist(lam);
+    let Hh = 0; for (let k = 0; k < N; k++) if (d.p[k] > 0) Hh -= d.p[k] * Math.log(d.p[k]);
+    const eH = Math.exp(Hh);
+    PATH[i] = {
+      b: BM[i],
+      tr: pres.reduce((s, k) => s + Math.log(d.p[k]), 0) / NP + HMAX,
+      te: test.reduce((s, k) => s + Math.log(d.p[k]), 0) / NT + HMAX,
+      clog: Array.from(d.p, (v) => 1 - Math.exp(-eH * v)),
+      act: lam.filter((v) => v !== 0).length,
+      actP: lam.slice(DT).filter((v) => v !== 0).length,
+    };
+  }
+  PEAK = PATH.reduce((bi, e, i) => (e.te > PATH[bi].te ? i : bi), 0);
+  slider.disabled = false;
+  buildGain(); render();
+}, 30);
+
+// ===== Glifos (8 clases de temperatura) =====
+function bars(svg, vals, opts = {}) {
+  const W = 180, H = 110, n = vals.length, bw = W / n, mx = opts.max || Math.max(...vals);
+  vals.forEach((v, i) => el("rect", { x: i * bw + 2, y: H - 14 - (v / mx) * (H - 24), width: bw - 4, height: (v / mx) * (H - 24), rx: 2, fill: opts.color ? opts.color(i) : "#26828e" }, svg));
+  el("line", { x1: 0, x2: W, y1: H - 13, y2: H - 13, stroke: "#2e2140" }, svg);
+  return { bw };
+}
+const vir = (i) => VIRIDIS[Math.round(2 + (i / 7) * 7)];
+document.querySelectorAll("[data-glyph]").forEach((svg) => {
+  const kind = svg.dataset.glyph;
+  if (kind === "entropy") {
+    bars(el("g", { transform: "scale(.48,1)" }, svg), [1, 1, 1, 1, 1, 1, 1, 1], { max: 4, color: () => "#35b779" });
+    bars(el("g", { transform: "translate(94,0) scale(.48,1)" }, svg), [0.1, 0.2, 0.5, 4, 0.6, 0.2, 0.1, 0.05], { max: 4, color: () => "#6a4c93" });
+  } else if (kind === "mean") {
+    const { bw } = bars(svg, [0.3, 0.6, 1, 1.4, 1.2, 0.8, 0.4, 0.2], { color: vir });
+    const x = 3.6 * bw; el("path", { d: `M${x - 6} 4 l12 0 l-6 9 z`, fill: "#fde725" }, svg);
+    el("line", { x1: x, x2: x, y1: 14, y2: 97, stroke: "#fde725", "stroke-dasharray": "3 3" }, svg);
+  } else if (kind === "principle") {
+    const { bw } = bars(svg, [0.55, 0.7, 0.85, 1, 1.1, 1.2, 1.3, 1.4], { color: vir, max: 1.6 });
+    const x = 4.7 * bw; el("path", { d: `M${x - 6} 4 l12 0 l-6 9 z`, fill: "#fde725" }, svg);
+    el("line", { x1: x, x2: x, y1: 14, y2: 97, stroke: "#fde725", "stroke-dasharray": "3 3" }, svg);
+  } else if (kind === "gibbs") {
+    bars(svg, Array.from({ length: 8 }, (_, i) => Math.exp(0.38 * i)), { color: vir });
+  } else if (kind === "band") {
+    const { bw } = bars(svg, [0.6, 0.8, 1, 1.15, 1.2, 1.15, 1, 0.8], { color: vir, max: 1.5 });
+    const x = 3.9 * bw; el("rect", { x: x - 22, y: 4, width: 44, height: 93, fill: "rgba(253,231,37,.12)", stroke: "#fde725", "stroke-dasharray": "3 3" }, svg);
+  }
+});
+
+// ===== Video: pasos =====
+const STEPS = ["El problema: una distribución que no vemos", "La entropía: qué tan uniforme es la distribución", "Lo que sí sabemos: la esperanza de un rasgo", "El principio de máxima entropía", "Dualidad convexa: forma de Gibbs y verosimilitud", "El problema: copiar la muestra (sobreajuste)", "Relajar la restricción: regularización ℓ₁"];
+const STARTS = [0, 20.13, 50.63, 72.63, 100.13, 128.63, 147.13]; // suma de las duraciones de Paso1…Paso7
+const vid = document.getElementById("vid"), tbl = document.getElementById("steps");
+const mmss = (s) => `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, "0")}`;
+STEPS.forEach((t, i) => {
+  const tr = tbl.insertRow(), a = tr.insertCell(), b = tr.insertCell();
+  a.textContent = mmss(STARTS[i]);
+  const btn = document.createElement("button"); btn.type = "button"; btn.textContent = `${i + 1}. ${t}`; b.appendChild(btn);
+  btn.addEventListener("click", () => { const go = () => { vid.currentTime = STARTS[i]; vid.play(); }; if (vid.readyState < 1) { vid.addEventListener("loadedmetadata", go, { once: true }); vid.load(); } else go(); });
+});
+
+// ===== Índice: sección activa =====
+const links = [...document.querySelectorAll("#tocList a")];
+const targets = links.map((a) => document.querySelector(a.getAttribute("href")));
+const onScroll = () => { let cur = 0; targets.forEach((t, i) => { if (t.getBoundingClientRect().top < 140) cur = i; }); links.forEach((a, i) => a.classList.toggle("on", i === cur)); };
+addEventListener("scroll", onScroll, { passive: true }); onScroll();
+</script>
+</body>
+</html>
